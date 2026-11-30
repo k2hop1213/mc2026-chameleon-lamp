@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 840" width="1200" height="840" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',Arial,sans-serif">
+<defs>
+  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e53935"/></marker>
+  <marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+  <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff5a4e" stop-opacity=".55"/><stop offset="1" stop-color="#ff5a4e" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1200" height="840" fill="#fff"/>
+<text x="30" y="40" font-size="24" font-weight="bold" fill="#111">카멜레온 무드등 : 밝기만 아는 조도센서로 색을 알아내는 방법</text>
+
+<!-- ───────── ① 센서 머리 ───────── -->
+<rect x="20" y="62" width="600" height="380" rx="12" fill="#f7f8fa" stroke="#d5d9e0"/>
+<text x="40" y="94" font-size="18" font-weight="bold" fill="#1e63d6">① 센서 머리 (옆에서 본 모습)</text>
+
+<!-- 링 단면 -->
+<rect x="70" y="150" width="155" height="16" rx="3" fill="#2b2b2b"/>
+<rect x="285" y="150" width="155" height="16" rx="3" fill="#2b2b2b"/>
+<g fill="#ffd54f" stroke="#b38f00">
+  <rect x="92" y="166" width="16" height="8" rx="2"/><rect x="150" y="166" width="16" height="8" rx="2"/><rect x="200" y="166" width="16" height="8" rx="2"/>
+  <rect x="300" y="166" width="16" height="8" rx="2"/><rect x="350" y="166" width="16" height="8" rx="2"/><rect x="408" y="166" width="16" height="8" rx="2"/>
+</g>
+<text x="70" y="126" font-size="13" font-weight="bold" fill="#333">NeoPixel 링</text>
+<text x="70" y="143" font-size="12" fill="#555">(LED 가 아래를 향함)</text>
+
+<!-- 가운데 : CdS + 검은 통 -->
+<line x1="248" y1="110" x2="248" y2="176" stroke="#999" stroke-width="2"/>
+<line x1="262" y1="110" x2="262" y2="176" stroke="#999" stroke-width="2"/>
+<rect x="238" y="150" width="34" height="74" fill="#111"/>
+<ellipse cx="255" cy="180" rx="11" ry="6" fill="#e8c07a" stroke="#8a6a2a"/>
+<path d="M247,180 q4,-4 8,0 q4,4 8,0" fill="none" stroke="#8a3a1a" stroke-width="1.5"/>
+<text x="275" y="118" font-size="13" fill="#333">조도센서 (링 가운데 구멍에)</text>
+<line x1="273" y1="122" x2="262" y2="172" stroke="#666" stroke-width="1"/>
+<text x="120" y="250" font-size="13" fill="#333">검은 종이 통</text>
+<line x1="198" y1="246" x2="236" y2="214" stroke="#666" stroke-width="1"/>
+
+<!-- 물체 -->
+<rect x="150" y="320" width="210" height="34" rx="10" fill="#e53935"/>
+<text x="255" y="342" font-size="14" font-weight="bold" fill="#fff" text-anchor="middle">물체 (예 : 빨간 사과)</text>
+
+<!-- 빛 : 링 → 물체 -->
+<g stroke="#ff9e80" stroke-width="2.5" marker-end="url(#ar)">
+  <line x1="158" y1="176" x2="195" y2="314"/>
+  <line x1="358" y1="176" x2="318" y2="314"/>
+  <line x1="100" y1="176" x2="165" y2="314"/>
+  <line x1="416" y1="176" x2="345" y2="314"/>
+</g>
+<!-- 반사 : 물체 → 센서 -->
+<g stroke="#e53935" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#ar)">
+  <line x1="235" y1="318" x2="249" y2="232"/>
+  <line x1="275" y1="318" x2="261" y2="232"/>
+</g>
+<!-- 막힌 빛 -->
+<line x1="208" y1="176" x2="234" y2="196" stroke="#bbb" stroke-width="2.5"/>
+<g stroke="#d32f2f" stroke-width="3"><line x1="226" y1="186" x2="240" y2="200"/><line x1="240" y1="186" x2="226" y2="200"/></g>
+
+<!-- 거리 -->
+<line x1="385" y1="226" x2="385" y2="318" stroke="#333" stroke-width="1.5" marker-start="url(#ak)" marker-end="url(#ak)"/>
+<text x="393" y="277" font-size="13" fill="#333">1 ~ 2cm</text>
+
+<!-- 설명 -->
+<g font-size="13" fill="#333">
+  <text x="40" y="388"><tspan fill="#ff7a59" font-weight="bold">━ 실선</tspan> : 링이 물체를 비추는 빛</text>
+  <text x="40" y="408"><tspan fill="#e53935" font-weight="bold">┅ 점선</tspan> : 물체에 부딪혀 위로 돌아온 빛 → 통 안의 센서로</text>
+  <text x="40" y="428"><tspan fill="#d32f2f" font-weight="bold">✕</tspan> : 링 빛이 센서로 "바로" 가는 건 통이 막는다 (물체를 거친 빛만 잰다)</text>
+</g>
+
+<!-- 위에서 본 링 -->
+<text x="520" y="200" font-size="13" font-weight="bold" fill="#333" text-anchor="middle">위에서 본 링</text>
+<circle cx="520" cy="280" r="58" fill="none" stroke="#2b2b2b" stroke-width="18"/>
+<g fill="#ffd54f" stroke="#b38f00">
+  <circle cx="520" cy="222" r="5"/><circle cx="542.2" cy="226.4" r="5"/><circle cx="561" cy="239" r="5"/><circle cx="573.6" cy="257.8" r="5"/>
+  <circle cx="578" cy="280" r="5"/><circle cx="573.6" cy="302.2" r="5"/><circle cx="561" cy="321" r="5"/><circle cx="542.2" cy="333.6" r="5"/>
+  <circle cx="520" cy="338" r="5"/><circle cx="497.8" cy="333.6" r="5"/><circle cx="479" cy="321" r="5"/><circle cx="466.4" cy="302.2" r="5"/>
+  <circle cx="462" cy="280" r="5"/><circle cx="466.4" cy="257.8" r="5"/><circle cx="479" cy="239" r="5"/><circle cx="497.8" cy="226.4" r="5"/>
+</g>
+<circle cx="520" cy="280" r="12" fill="#111"/>
+<circle cx="520" cy="280" r="7" fill="#e8c07a" stroke="#8a6a2a"/>
+<text x="520" y="368" font-size="12" fill="#555" text-anchor="middle">LED 16개가 둘러싸고</text>
+<text x="520" y="384" font-size="12" fill="#555" text-anchor="middle">가운데에 조도센서</text>
+
+<!-- ───────── ② 측정 순서 ───────── -->
+<rect x="640" y="62" width="540" height="380" rx="12" fill="#f7f8fa" stroke="#d5d9e0"/>
+<text x="660" y="94" font-size="18" font-weight="bold" fill="#1e63d6">② 빛 색을 바꿔 가며 4번 잰다 (빨간 사과)</text>
+<text x="660" y="118" font-size="13" fill="#555">조도센서는 밝기만 안다. 대신 "지금 어떤 색을 켰는지"는 우리가 안다.</text>
+
+<g font-size="14" fill="#222">
+  <!-- 끔 -->
+  <circle cx="690" cy="160" r="18" fill="none" stroke="#c8c8c8" stroke-width="8"/>
+  <text x="722" y="165">끔</text>
+  <rect x="820" y="150" width="22" height="20" rx="3" fill="#9e9e9e"/>
+  <text x="850" y="165">40   ← 새어 든 주변광</text>
+  <!-- 빨강 -->
+  <circle cx="690" cy="225" r="18" fill="none" stroke="#e53935" stroke-width="8"/>
+  <text x="722" y="230">빨강만</text>
+  <rect x="820" y="215" width="308" height="20" rx="3" fill="#e53935"/>
+  <text x="1124" y="230" text-anchor="end" fill="#fff" font-weight="bold">560</text>
+  <!-- 초록 -->
+  <circle cx="690" cy="290" r="18" fill="none" stroke="#2e9d4a" stroke-width="8"/>
+  <text x="722" y="295">초록만</text>
+  <rect x="820" y="280" width="105" height="20" rx="3" fill="#2e9d4a"/>
+  <text x="933" y="295">190</text>
+  <!-- 파랑 -->
+  <circle cx="690" cy="355" r="18" fill="none" stroke="#1e63d6" stroke-width="8"/>
+  <text x="722" y="360">파랑만</text>
+  <rect x="820" y="345" width="83" height="20" rx="3" fill="#1e63d6"/>
+  <text x="911" y="360">150</text>
+</g>
+<text x="820" y="140" font-size="12" fill="#777">조도센서 값 (밝을수록 길다)</text>
+<text x="660" y="405" font-size="13" fill="#333">빨간 사과는 빨간빛을 많이 튕겨 내고 초록 · 파랑은 흡수한다</text>
+<text x="660" y="425" font-size="13" fill="#333">→ "빨강만" 켰을 때만 센서가 밝다</text>
+
+<!-- ───────── ③ 계산 → 결과 ───────── -->
+<rect x="20" y="462" width="1160" height="340" rx="12" fill="#f7f8fa" stroke="#d5d9e0"/>
+<text x="40" y="494" font-size="18" font-weight="bold" fill="#1e63d6">③ 계산해서 색을 알아내고, 링 전체를 그 색으로 켠다</text>
+
+<!-- 박스 1 -->
+<rect x="40" y="520" width="250" height="200" rx="10" fill="#fff" stroke="#c5cbd6"/>
+<text x="165" y="548" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">1. 주변광 빼기</text>
+<g font-size="15" fill="#222">
+  <text x="62" y="590">빨강 : 560 − 40 = <tspan font-weight="bold" fill="#e53935">520</tspan></text>
+  <text x="62" y="625">초록 : 190 − 40 = <tspan font-weight="bold" fill="#2e9d4a">150</tspan></text>
+  <text x="62" y="660">파랑 : 150 − 40 = <tspan font-weight="bold" fill="#1e63d6">110</tspan></text>
+</g>
+<text x="165" y="700" font-size="12" fill="#666" text-anchor="middle">"끔" 값을 빼면 순수한 반사광만 남는다</text>
+
+<line x1="296" y1="620" x2="326" y2="620" stroke="#333" stroke-width="2.5" marker-end="url(#ak)"/>
+
+<!-- 박스 2 -->
+<rect x="332" y="520" width="270" height="200" rx="10" fill="#fff" stroke="#c5cbd6"/>
+<text x="467" y="548" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">2. 비율로 바꾸기</text>
+<rect x="352" y="570" width="153.4" height="30" fill="#e53935"/>
+<rect x="505.4" y="570" width="44.2" height="30" fill="#2e9d4a"/>
+<rect x="549.6" y="570" width="32.4" height="30" fill="#1e63d6"/>
+<g font-size="14" fill="#222">
+  <text x="352" y="628">빨강 <tspan font-weight="bold">67%</tspan>  초록 <tspan font-weight="bold">19%</tspan>  파랑 <tspan font-weight="bold">14%</tspan></text>
+</g>
+<text x="467" y="668" font-size="12" fill="#666" text-anchor="middle">물체가 가깝거나 멀어 셋이 함께 커지거나 작아져도</text>
+<text x="467" y="686" font-size="12" fill="#666" text-anchor="middle">비율은 거의 그대로 → 비율로 판정한다</text>
+
+<line x1="608" y1="620" x2="638" y2="620" stroke="#333" stroke-width="2.5" marker-end="url(#ak)"/>
+
+<!-- 박스 3 -->
+<rect x="644" y="520" width="250" height="200" rx="10" fill="#fff" stroke="#c5cbd6"/>
+<text x="769" y="548" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">3. 색 정하기</text>
+<g font-size="14" fill="#222">
+  <text x="664" y="585">빨강 쪽으로 크게 쏠림</text>
+  <text x="664" y="612">→ 물체는 <tspan font-weight="bold" fill="#e53935">빨간색</tspan></text>
+</g>
+<text x="664" y="650" font-size="12" fill="#666">초록이 크면 초록, 빨강 · 초록 둘 다</text>
+<text x="664" y="668" font-size="12" fill="#666">크면 노랑, 셋이 비슷하면 흰색 / 검정</text>
+<text x="664" y="686" font-size="12" fill="#666">(셋이 비슷할 때는 밝기 합으로 구분)</text>
+
+<line x1="900" y1="620" x2="930" y2="620" stroke="#333" stroke-width="2.5" marker-end="url(#ak)"/>
+
+<!-- 박스 4 : 무드등 -->
+<rect x="936" y="520" width="224" height="200" rx="10" fill="#fff" stroke="#c5cbd6"/>
+<text x="1048" y="548" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">4. 무드등 켜기</text>
+<circle cx="1048" cy="630" r="72" fill="url(#glow)"/>
+<circle cx="1048" cy="630" r="40" fill="none" stroke="#2b2b2b" stroke-width="14"/>
+<g fill="#ff3b30">
+  <circle cx="1048" cy="590" r="4.5"/><circle cx="1063.3" cy="593" r="4.5"/><circle cx="1076.3" cy="601.7" r="4.5"/><circle cx="1085" cy="614.7" r="4.5"/>
+  <circle cx="1088" cy="630" r="4.5"/><circle cx="1085" cy="645.3" r="4.5"/><circle cx="1076.3" cy="658.3" r="4.5"/><circle cx="1063.3" cy="667" r="4.5"/>
+  <circle cx="1048" cy="670" r="4.5"/><circle cx="1032.7" cy="667" r="4.5"/><circle cx="1019.7" cy="658.3" r="4.5"/><circle cx="1011" cy="645.3" r="4.5"/>
+  <circle cx="1008" cy="630" r="4.5"/><circle cx="1011" cy="614.7" r="4.5"/><circle cx="1019.7" cy="601.7" r="4.5"/><circle cx="1032.7" cy="593" r="4.5"/>
+</g>
+<text x="1048" y="710" font-size="13" fill="#333" text-anchor="middle">링 16개를 빨간색으로</text>
+
+<text x="40" y="760" font-size="13" fill="#333">• 측정할 때만 링을 R → G → B 로 잠깐 바꾸고 (약 0.3초), 끝나면 계산한 색으로 계속 켜 둔다 = 무드등</text>
+<text x="40" y="782" font-size="13" fill="#888">• 그림의 숫자는 이해를 돕기 위한 예시다. 실제 값과 정확도는 테스트로 확인한다.</text>
+</svg>
