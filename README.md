@@ -13,6 +13,7 @@
 | [docs/breadboard.svg](docs/breadboard.svg) | 배선도 | |
 | [docs/카멜레온_무드등_원리.png](docs/카멜레온_무드등_원리.png) | 색 측정 원리 그림 | |
 | [docs/onshape_스탠드_프롬프트.md](docs/onshape_스탠드_프롬프트.md) | 3D 스탠드 모델링 요청문 | |
+| [docs/기말_이론_대비노트.md](docs/기말_이론_대비노트.md) | 기말 이론 시험 대비 노트 (1 ~ 12차시, 확인 문제 · 정답) | |
 
 ---
 
