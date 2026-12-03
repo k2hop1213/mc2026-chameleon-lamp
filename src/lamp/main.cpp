@@ -1,32 +1,40 @@
 /*
-  기말 프로젝트 - 카멜레온 무드등 v2
+  기말 프로젝트 - 카멜레온 무드등 v3
 
-  물건을 후드에 대고 SW1 (또는 PC 의 "측정") 을 누르면 링이 그 물건 색으로 켜진다.
-  무드등 아래 작은 회전 진열대가 돌고, 사람이 없으면 스스로 꺼진다.
+  물건을 진열대 가운데 받침대에 올리고 측정하면 링이 그 물건 색으로 켜진다.
+  평소에는 스탠드 모양 무드등. 팔은 초음파 앞의 손 거리를 따라 올라가고 내려간다.
   PC 프로그램(pc/index.html)과 UART 패킷으로 양방향 통신한다.  (include/protocol.h, docs/protocol.md)
+
+  측정 순서
+    1. SW1 짧게 (PC "측정 준비") : 진열대 멈춤, 팔이 측정 각도로, 조도센서가 8mm 내려온다
+    2. 원뿔 차광통 · 차광 슬리브를 끼우고 물건을 받침대에 올린다
+    3. SW1 짧게 (PC "측정")      : 색을 재서 무드등을 그 색으로. 여러 번 해도 된다
+    4. 통 · 슬리브를 빼고 SW1 길게 (PC "복귀") : 조도센서가 링 높이로 올라가고 평소로
+    보정 : 준비 상태에서 SW3 길게 1번째 = 빈 받침대(검정), 흰 종이를 올리고 2번째 = 흰색
 
   색을 아는 방법  (docs/카멜레온_무드등_원리.png)
     조도센서는 밝기만 안다 -> 링을 끔 / 빨강 / 초록 / 파랑 으로 바꿔 가며 잰다.
-    주변광을 빼고, 검정(빈 후드) ~ 흰색(보정판) 으로 0 ~ 1 로 맞춘 비율이 물건 색이다.
+    주변광을 빼고, 검정(빈 받침대) ~ 흰색(흰 종이) 으로 0 ~ 1 로 맞춘 비율이 물건 색이다.
 
   부품과 역할
     NeoPixel 링     A4        측정할 때는 조명, 평소에는 무드등   (V+ 는 어댑터, 470µF 커패시터)
     조도센서        A3        링 가운데.  5V -> GL5528 -> A3 -> 10kΩ -> GND
-    서보 SG90       A0        흰색 보정판을 후드 아래로 넣고 빼기 (자동 보정)
-    DHT22           D6        온도가 3℃ 넘게 바뀌면 자동 재보정, 40℃ 넘으면 밝기 절반
-    초음파 HC-SR04  Trig A5, Echo D13   사람 감지 (켜짐 / 꺼짐), 손이 가까우면 진열대 안전 정지
+    서보 1 SG90     A0        조도센서 높이 (평소 : 링과 같은 높이, 측정 : 8mm 아래)
+    서보 2 SG90     D4        팔 각도 (손 따라가기, 측정할 때는 측정 각도)
+    DHT22           D6        온도가 3℃ 넘게 바뀌면 "다시 보정" 알림, 40℃ 넘으면 밝기 절반
+    초음파 HC-SR04  Trig A5, Echo D13   사람 감지, 손 거리로 팔 각도, 손이 아주 가까우면 진열대 정지
     TB6612FNG       PWMA D3, AIN1 D7, AIN2 D8, STBY -> 5V    진열대 모터 속도 · 브레이크
     릴레이          IN D9     진열대 모터 전원(VM) 켜고 끄기
     가변저항        A1        진열대 회전 속도 (PC 가 고정 속도를 주면 그 값)
     부저            A2        측정음 (색마다 음 높이), 경보음
-    LED             D2 측정 · 보정 중,  D4 회전 중,  D5 경보 (과열 켜짐, 안전 정지 깜빡임)
-    SW1  D10        색 복사
+    LED             D5 (PWM)  지금 색이 원색에 가까울수록 밝게.  경보(과열 · 안전 정지 · 재보정)는 깜빡임
+    SW1  D10        짧게 : 측정 준비 / 측정     길게 : 복귀
     SW2  D11        모드  복사한 색 -> 저장한 색 돌려 보기 -> 숨쉬기
-    SW3  D12        짧게 : 지금 색 저장 (4칸)    길게 : 다시 보정
+    SW3  D12        짧게 : 지금 색 저장 (4칸)    길게 : 보정 (준비 상태에서)
 
   타이머 (3개뿐이라 나눠 쓴다)
-    Timer0 : millis(), micros()
-    Timer1 : 서보 펄스 20ms  (10차시 방식, 비교 일치 A/B 인터럽트)
+    Timer0 : millis(), micros(), LED PWM (D5 = OC0B, analogWrite)
+    Timer1 : 서보 2개 펄스 20ms  (10차시 방식. 비교 일치 A 에서 서보 1 시작, B 에서 서보 1 끝 + 서보 2 시작, 다시 B 에서 끝)
     Timer2 : 모터 PWM (D3 = OC2B 하드웨어 출력, 7.8kHz)
              + 같은 타이머의 오버플로 인터럽트(초당 7812번)로 부저 핀을 뒤집어 소리를 낸다
 */
@@ -49,22 +57,25 @@ const int DHT_PIN = 6;
 const int AIN1_PIN = 7;
 const int AIN2_PIN = 8;
 const int RELAY_PIN = 9;
-const int LED_BUSY = 2; // Active Low
-const int LED_RUN = 4;
-const int LED_ALARM = 5;
-// 서보 A0 (PC0), 부저 A2 (PC2), 모터 PWMA D3 (PD3) 는 레지스터로 직접 다룬다
+const int LED_PIN = 5; // Active Low, PWM
+// 서보 1 A0 (PC0), 서보 2 D4 (PD4), 부저 A2 (PC2), 모터 PWMA D3 (PD3) 는 레지스터로 직접 다룬다
 // SW1 ~ SW3 = D10 ~ D12 = PB2 ~ PB4 (PCINT)
 
 // ── 설정 (테스트 후 고치는 값) ─────────────────────────
 const int MEASURE_LEVEL = 200;   // 측정할 때 링 밝기
-const int SETTLE_MS = 80;        // 색을 바꾸고 읽기까지 (테스트의 응답 시험으로 정한다)
+const int SETTLE_MS = 1000;      // 색을 바꾸고 읽기까지 (테스트 SW2 응답 시험으로 정한다. 테스트 코드와 같은 값)
 const float EMPTY_TOTAL = 0.15;  // 보정값 합이 이보다 작으면 물체 없음
 const float GRAY_SAT = 0.15;     // 세 값 차이가 이보다 작으면 무채색
 const float SAT_BOOST = 0.6;     // 반사광은 연하므로 가장 작은 값을 이만큼 빼서 진하게
 
-const int CARD_OUT = 10;         // 보정판 빠짐 (서보 각도)
-const int CARD_IN = 100;         // 보정판이 후드 아래로 들어옴
-const float RECAL_DELTA_C = 3.0; // 보정 때보다 이만큼 온도가 바뀌면 다시 보정
+const int CDS_UP = 20;       // 서보 1 : 조도센서 끝이 링 면과 같은 높이 (기구에 맞춰)
+const int CDS_DOWN = 160;    // 서보 1 : 조도센서 끝이 링 면 8mm 아래
+const int ARM_MEASURE = 90;  // 서보 2 : 머리가 진열대 바로 위에 수평 (원뿔 통이 맞물리는 각도)
+const int ARM_LOW = 100;     // 서보 2 : 손 따라가기 가장 낮은 각도
+const int ARM_HIGH = 150;    // 서보 2 : 가장 높은 각도
+const int ARM_STEP = 2;      // 20ms 마다 이만큼씩 움직인다 (초당 100°, 갑자기 튀지 않게)
+
+const float RECAL_DELTA_C = 3.0; // 보정 때보다 이만큼 온도가 바뀌면 다시 보정 알림
 const float OVERHEAT_C = 40.0;   // 이보다 뜨거우면 밝기 절반
 
 const int PRESENCE_CM = 100;           // 이 안에 사람이 있으면 켜짐
@@ -72,6 +83,8 @@ const unsigned long ABSENT_MS = 30000; // 이 시간 동안 아무도 없으면 
 const int HAND_STOP_CM = 10;           // 손이 이만큼 가까우면 진열대 정지
 const int HAND_CLEAR_CM = 15;          // 이보다 멀어진 뒤
 const unsigned long CLEAR_MS = 1500;   // 이 시간이 지나면 다시 회전
+const int FOLLOW_NEAR_CM = 10;         // 손이 이 거리면 팔 ARM_LOW
+const int FOLLOW_FAR_CM = 35;          // 손이 이 거리면 팔 ARM_HIGH (더 멀면 마지막 각도 유지)
 
 const byte MIN_DUTY = 90;                 // 이보다 낮으면 마찰 때문에 출발을 못 한다 (11차시)
 const unsigned long RELAY_HOLD_MS = 3000; // 릴레이는 바뀐 뒤 3초 동안 다시 안 바꾼다 (12차시)
@@ -112,13 +125,6 @@ void send_event(byte code) {
 }
 
 // ══════════════════════════════════════════════════
-//  상태 LED                                     (1차시)
-// ══════════════════════════════════════════════════
-void led(int pin, bool on) {
-  digitalWrite(pin, on ? LOW : HIGH); // Active Low
-}
-
-// ══════════════════════════════════════════════════
 //  스위치 : PCINT, 짧게 / 길게                     (2차시)
 // ══════════════════════════════════════════════════
 const unsigned long LONG_MS = 800;
@@ -153,46 +159,61 @@ ISR(PCINT0_vect) {
 }
 
 // ══════════════════════════════════════════════════
-//  서보 : Timer1 CTC 20ms                         (10차시)
+//  서보 2개 : Timer1 CTC 20ms                     (10차시)
 // ══════════════════════════════════════════════════
-volatile unsigned int pulse_ticks = 1000 * 2;
+// 0ms        COMPA : 서보 1 (A0) HIGH, OCR1B = 서보 1 펄스
+// t1         COMPB : 서보 1 LOW, 서보 2 (D4) HIGH, OCR1B = t1 + 서보 2 펄스
+// t1 + t2    COMPB : 서보 2 LOW  -> 펄스 2개가 끝난 시각 기록 (최대 약 5ms)
+volatile unsigned int pulse_ticks[2] = {1000 * 2, 1000 * 2};
+volatile byte servo_phase = 0;
 volatile bool pulse_done = false;
 volatile unsigned long pulse_end_ms = 0;
 
 ISR(TIMER1_COMPA_vect) {
-  PORTC |= (1 << PORTC0); // 펄스 시작
-  OCR1B = pulse_ticks;
+  PORTC |= (1 << PORTC0); // 서보 1 펄스 시작
+  servo_phase = 0;
+  OCR1B = pulse_ticks[0];
 }
 
 ISR(TIMER1_COMPB_vect) {
-  PORTC &= ~(1 << PORTC0); // 펄스 끝
-  pulse_done = true;
-  pulse_end_ms = millis();
+  if (servo_phase == 0) {
+    PORTC &= ~(1 << PORTC0); // 서보 1 끝
+    PORTD |= (1 << PORTD4);  // 서보 2 시작
+    OCR1B = pulse_ticks[0] + pulse_ticks[1];
+    servo_phase = 1;
+  } else if (servo_phase == 1) {
+    PORTD &= ~(1 << PORTD4); // 서보 2 끝
+    servo_phase = 2;
+    pulse_done = true;
+    pulse_end_ms = millis();
+  }
 }
 
 void servo_begin() {
   DDRC |= (1 << DDC0);
   PORTC &= ~(1 << PORTC0);
+  DDRD |= (1 << DDD4);
+  PORTD &= ~(1 << PORTD4);
   noInterrupts();
   TCCR1A = 0;
   TCCR1B = (1 << WGM12) | (1 << CS11); // CTC, 8분주 (0.5us)
   TCNT1 = 0;
   OCR1A = 39999; // 20ms
-  OCR1B = pulse_ticks;
+  OCR1B = pulse_ticks[0];
   TIFR1 = (1 << OCF1A) | (1 << OCF1B);
   TIMSK1 = (1 << OCIE1A) | (1 << OCIE1B);
   interrupts();
 }
 
-void servo_write(int angle) {
+void servo_write(byte idx, int angle) { // idx 0 = 서보 1 (조도센서), 1 = 서보 2 (팔)
   unsigned int us = 500 + (long)angle * 1900 / 180;
   noInterrupts(); // 2바이트 변수
-  pulse_ticks = us * 2;
+  pulse_ticks[idx] = us * 2;
   interrupts();
 }
 
 // 인터럽트를 끄는 작업(NeoPixel show, DHT22 읽기)은 서보 펄스가 막 끝난 뒤에만 한다.
-// 펄스가 끝나고 8ms 안이면 다음 펄스까지 10ms 가까이 남아 겹치지 않는다.
+// 두 펄스가 끝나고 8ms 안이면 다음 주기까지 7ms 넘게 남아 겹치지 않는다.
 bool quiet_window() {
   noInterrupts();
   bool ok = pulse_done && (millis() - pulse_end_ms < 8);
@@ -291,7 +312,6 @@ void ring_fill(byte r, byte g, byte b, byte w) {
 
 // 끔 -> R -> 끔 -> G -> 끔 -> B -> 끔.  각 색에서 앞뒤 "끔" 평균(주변광)을 뺀 값 3개
 void measure_raw(int out[3]) {
-  led(LED_BUSY, true);
   int off[4];
   ring_fill(0, 0, 0, 0);
   delay(SETTLE_MS);
@@ -305,51 +325,59 @@ void measure_raw(int out[3]) {
     off[c + 1] = read_cds();
     out[c] = max(v - (off[c] + off[c + 1]) / 2, 0);
   }
-  led(LED_BUSY, false);
 }
 
 // ── 보정 (EEPROM) ────────────────────────────────
 struct Calibration {
   unsigned int magic;
-  int black[3]; // 빈 후드 = 새는 빛
-  int white[3]; // 흰 보정판
+  int black[3]; // 빈 받침대 (검게 칠함) = 새는 빛
+  int white[3]; // 흰 종이
   float temp;   // 보정할 때 온도
 };
-const unsigned int CAL_MAGIC = 0xCA12;
+const unsigned int CAL_MAGIC = 0xCA13;
 Calibration cal;
-bool cal_ok = false;
+bool cal_ok = false;     // 검정 + 흰색 보정이 끝난 값이 있다
+bool black_done = false; // 이번에 검정을 쟀다 (흰색 보정의 조건)
+bool recal_need = false; // 온도가 바뀌어 다시 보정해야 한다
+byte cal_step = 0;       // SW3 길게 : 0 이면 검정, 1 이면 흰색
 float temp_c = NAN, humi = NAN; // DHT22 가 5초마다 채운다
 
-// 서보가 보정판을 넣었다 빼며 검정 · 흰색을 잰다.  약 2초.  후드 앞에 물건이 없어야 한다
-bool calibrate() {
-  Calibration c = cal;
-  servo_write(CARD_OUT);
-  delay(400);
-  measure_raw(c.black);
+// 원뿔 통을 끼우고 받침대를 비운 채로 잰다
+void cal_black() {
+  measure_raw(cal.black);
+  black_done = true;
+  cal_step = 1;
+  send_event(EVT_CAL_BLACK);
+  beep(4, 100);
+}
 
-  servo_write(CARD_IN); // 흰 보정판을 후드 아래로
-  delay(500);
-  measure_raw(c.white);
-  servo_write(CARD_OUT);
-  delay(300);
-
+// 받침대에 흰 종이를 올리고 잰다
+void cal_white() {
+  if (!black_done && !cal_ok) { // 검정 기준이 한 번도 없다
+    send_error(ERR_STATE);
+    beep(16, 300);
+    return;
+  }
+  int w[3];
+  measure_raw(w);
+  cal_step = 0;
   for (byte i = 0; i < 3; i++) {
-    if (c.white[i] - c.black[i] < 20) { // 흰색과 검정이 거의 같다 = 빛이 새거나 보정판이 안 들어옴
+    if (w[i] - cal.black[i] < 20) { // 흰색과 검정이 거의 같다 = 빛이 새거나 종이가 없음
       send_event(EVT_CAL_FAIL);
       beep(16, 400);
-      return false;
+      return;
     }
   }
-  // 마지막으로 읽어 둔 온도를 쓴다 (여기서 새로 읽으면 인터럽트가 꺼져 서보 펄스와 겹칠 수 있다)
-  float t = isnan(temp_c) ? dht.readTemperature() : temp_c;
-  c.temp = isnan(t) ? 25.0 : t;
-  c.magic = CAL_MAGIC;
-  cal = c;
+  for (byte i = 0; i < 3; i++) {
+    cal.white[i] = w[i];
+  }
+  cal.temp = isnan(temp_c) ? 25.0 : temp_c; // 마지막으로 읽어 둔 온도
+  cal.magic = CAL_MAGIC;
   EEPROM.put(0, cal);
   cal_ok = true;
+  recal_need = false;
   send_event(EVT_CAL_OK);
   beep(3, 150);
-  return true;
 }
 
 void normalize(const int raw[3], float n[3]) {
@@ -394,7 +422,7 @@ byte to_lamp(const float n[3], byte rgbw[4], int &hue) {
 }
 
 // ══════════════════════════════════════════════════
-//  무드등
+//  무드등 + 상태 LED
 // ══════════════════════════════════════════════════
 enum { MODE_COPY, MODE_PALETTE, MODE_BREATH, MODE_COUNT };
 byte mode = MODE_COPY;
@@ -404,14 +432,19 @@ byte copied[4] = {0, 0, 0, 120};
 byte slots[SLOT_COUNT][4];
 byte slot_used = 0, slot_next = 0, palette_idx = 0;
 byte lamp_bright = 200; // PC 가 바꿀 수 있다
+byte led_level = 0;     // 지금 색이 원색에 가까운 정도 0 ~ 255
 float lamp_fade = 0;    // 0 = 꺼짐, 1 = 켜짐 (사람이 오가면 부드럽게)
 bool overheat = false;
 unsigned long last_frame = 0, last_palette = 0;
 
+// 원색에 가까운 정도 = 채도 = (가장 큰 값 - 가장 작은 값) / 가장 큰 값.  흰색(W) 은 0
 void set_target(const byte c[4]) {
   for (byte i = 0; i < 4; i++) {
     target[i] = c[i];
   }
+  byte mx = max(c[0], max(c[1], c[2]));
+  byte mn = min(c[0], min(c[1], c[2]));
+  led_level = mx == 0 ? 0 : (long)(mx - mn) * 255 / mx;
 }
 
 void lamp_update(bool lamp_on) {
@@ -430,8 +463,8 @@ void lamp_update(bool lamp_on) {
   lamp_fade += ((lamp_on ? 1.0 : 0.0) - lamp_fade) * 0.05; // 약 1초에 걸쳐 켜지고 꺼짐
   float level = lamp_bright * lamp_fade * (overheat ? 0.5 : 1.0);
   if (mode == MODE_BREATH) {
-    int phase = (now / 8) % 500;
-    int tri = phase < 250 ? phase : 500 - phase;
+    int ph = (now / 8) % 500;
+    int tri = ph < 250 ? ph : 500 - ph;
     level = level * (50 + tri * 2) / 550;
   }
 
@@ -446,8 +479,50 @@ void lamp_update(bool lamp_on) {
   used_window();
 }
 
+void led_write(byte level) {
+  analogWrite(LED_PIN, 255 - level); // Active Low
+}
+
 // ══════════════════════════════════════════════════
-//  초음파 : 사람 감지 + 안전 정지                    (9차시)
+//  단계 : 평소 / 측정 준비
+// ══════════════════════════════════════════════════
+enum { PH_NORMAL, PH_READY };
+byte phase = PH_NORMAL;
+int arm_now = ARM_HIGH, arm_target = ARM_HIGH;
+byte arm_fixed = 0; // 0 = 손 따라가기, 그 밖 = PC 가 정한 각도
+unsigned long last_arm = 0;
+
+void arm_update() { // 20ms 마다 목표 각도로 ARM_STEP 씩
+  if (millis() - last_arm < 20) {
+    return;
+  }
+  last_arm = millis();
+  int goal = (phase == PH_READY) ? ARM_MEASURE : (arm_fixed ? arm_fixed : arm_target);
+  if (arm_now < goal) {
+    arm_now = min(arm_now + ARM_STEP, goal);
+  } else if (arm_now > goal) {
+    arm_now = max(arm_now - ARM_STEP, goal);
+  }
+  servo_write(1, arm_now);
+}
+
+void prepare() {
+  phase = PH_READY;
+  cal_step = 0;
+  servo_write(0, CDS_DOWN); // 조도센서를 내린다
+  send_event(EVT_READY);
+  beep(5, 120);
+}
+
+void finish() { // 통 · 슬리브를 뺀 뒤
+  phase = PH_NORMAL;
+  servo_write(0, CDS_UP); // 조도센서를 링 높이로
+  send_event(EVT_NORMAL);
+  beep(7, 120);
+}
+
+// ══════════════════════════════════════════════════
+//  초음파 : 사람 감지 + 손 따라가기 + 안전 정지      (9차시)
 // ══════════════════════════════════════════════════
 unsigned long last_sonar = 0, last_seen = 0, clear_since = 0;
 bool lamp_on = true;
@@ -476,6 +551,11 @@ void sonar_update() {
   lamp_on = now - last_seen < ABSENT_MS;
   if (lamp_on != was_on) {
     send_event(lamp_on ? EVT_PRESENT : EVT_ABSENT);
+  }
+
+  // 손 따라가기 : 가까우면 팔을 내리고 멀면 올린다. 범위 밖이면 마지막 각도 유지
+  if (cm >= FOLLOW_NEAR_CM && cm <= FOLLOW_FAR_CM) {
+    arm_target = map(cm, FOLLOW_NEAR_CM, FOLLOW_FAR_CM, ARM_LOW, ARM_HIGH);
   }
 
   if (cm < HAND_STOP_CM) {
@@ -547,10 +627,10 @@ byte want_duty() { // PC 고정 속도가 있으면 그 값, 없으면 가변저
   return map(adc, 50, 1023, MIN_DUTY, 255);
 }
 
-void motor_update(bool busy) {
+void motor_update() {
   unsigned long now = millis();
   byte duty = want_duty();
-  bool want = lamp_on && !hand_stop && !busy && duty > 0;
+  bool want = lamp_on && !hand_stop && phase == PH_NORMAL && duty > 0; // 준비 중에는 원뿔 통을 끼우므로 멈춤
 
   if (m_state == M_OFF) {
     if (want && now - relay_changed >= RELAY_HOLD_MS) {
@@ -585,7 +665,6 @@ void motor_update(bool busy) {
     }
   }
   duty_now = (m_state == M_RUN) ? duty : 0;
-  led(LED_RUN, m_state == M_RUN);
 }
 
 // ══════════════════════════════════════════════════
@@ -594,9 +673,9 @@ void motor_update(bool busy) {
 unsigned long last_dht = 0;
 
 // 라이브러리가 읽는 약 5ms 동안 인터럽트를 끈다 -> 서보 펄스가 끝난 직후, 부저가 쉴 때만
-bool dht_update() { // 다시 보정해야 하면 true
+void dht_update() {
   if (millis() - last_dht < 5000 || beeping() || !quiet_window()) {
-    return false;
+    return;
   }
   last_dht = millis();
   dht.read(true);
@@ -604,7 +683,7 @@ bool dht_update() { // 다시 보정해야 하면 true
   float t = dht.readTemperature();
   float h = dht.readHumidity();
   if (isnan(t) || isnan(h)) {
-    return false; // 읽기 실패 : STATUS 에 "없음" 으로 나간다
+    return; // 읽기 실패 : STATUS 에 "없음" 으로 나간다
   }
   temp_c = t;
   humi = h;
@@ -613,7 +692,12 @@ bool dht_update() { // 다시 보정해야 하면 true
   if (overheat && !was) {
     send_event(EVT_OVERHEAT);
   }
-  return cal_ok && fabs(t - cal.temp) >= RECAL_DELTA_C;
+  // 원뿔 통을 끼워야 보정할 수 있으므로 자동 보정 대신 알린다
+  if (cal_ok && !recal_need && fabs(t - cal.temp) >= RECAL_DELTA_C) {
+    recal_need = true;
+    send_event(EVT_RECAL_NEED);
+    beep(6, 300);
+  }
 }
 
 // ══════════════════════════════════════════════════
@@ -630,13 +714,16 @@ void send_status() {
   d[4] = cm & 0xFF;
   d[5] = (lamp_on ? FLAG_PERSON : 0) | (hand_stop ? FLAG_HAND : 0) | (overheat ? FLAG_OVERHEAT : 0) |
          (cal_ok ? FLAG_CAL_OK : 0) | (relay_on ? FLAG_RELAY : 0) | (m_state == M_RUN ? FLAG_MOTOR : 0) |
-         (turn_enabled ? FLAG_TURN_EN : 0);
+         (turn_enabled ? FLAG_TURN_EN : 0) | (recal_need ? FLAG_RECAL : 0);
   d[6] = mode;
   d[7] = duty_now;
   for (byte i = 0; i < 4; i++) {
     d[8 + i] = target[i];
   }
   d[12] = lamp_bright;
+  d[13] = phase | (cal_step << 1); // bit0 준비 중, bit1 다음 보정이 흰색 차례
+  d[14] = arm_now;
+  d[15] = arm_fixed;
   send_packet(RSP_STATUS, d, STATUS_LEN);
 }
 
@@ -702,11 +789,6 @@ void set_mode(byte m) {
   }
   last_palette = 0;
   beep(4, 60);
-}
-
-void do_calibrate() {
-  motor_update(true); // 보정하는 동안은 진열대를 세운다
-  calibrate();
 }
 
 // ══════════════════════════════════════════════════
@@ -780,6 +862,15 @@ bool need_len(byte n) {
   return true;
 }
 
+// 준비 상태여야 하는 명령 (측정, 보정)
+bool need_ready() {
+  if (phase != PH_READY) {
+    send_error(ERR_STATE);
+    return false;
+  }
+  return true;
+}
+
 void run_command() {
   switch (rx_cmd) {
   case CMD_PING:
@@ -793,15 +884,33 @@ void run_command() {
     }
     break;
   case CMD_MEASURE:
-    if (need_len(0)) {
+    if (need_len(0) && need_ready()) {
       send_ack(rx_cmd);
       copy_color();
     }
     break;
-  case CMD_CALIBRATE:
+  case CMD_PREPARE:
     if (need_len(0)) {
       send_ack(rx_cmd);
-      do_calibrate();
+      prepare();
+    }
+    break;
+  case CMD_FINISH:
+    if (need_len(0)) {
+      send_ack(rx_cmd);
+      finish();
+    }
+    break;
+  case CMD_CAL_BLACK:
+    if (need_len(0) && need_ready()) {
+      send_ack(rx_cmd);
+      cal_black();
+    }
+    break;
+  case CMD_CAL_WHITE:
+    if (need_len(0) && need_ready()) {
+      send_ack(rx_cmd);
+      cal_white();
     }
     break;
   case CMD_SET_MODE:
@@ -855,6 +964,17 @@ void run_command() {
     send_ack(rx_cmd);
     lamp_bright = rx_data[0];
     break;
+  case CMD_SET_ARM:
+    if (!need_len(1)) {
+      break;
+    }
+    if (rx_data[0] != 0 && (rx_data[0] < ARM_LOW || rx_data[0] > ARM_HIGH)) {
+      send_error(ERR_VALUE); // 0 = 손 따라가기, 그 밖은 ARM_LOW ~ ARM_HIGH
+      break;
+    }
+    send_ack(rx_cmd);
+    arm_fixed = rx_data[0];
+    break;
   default:
     send_error(ERR_CMD);
   }
@@ -872,11 +992,8 @@ void setup() {
   pinMode(AIN1_PIN, OUTPUT);
   pinMode(AIN2_PIN, OUTPUT);
 
-  int leds[] = {LED_BUSY, LED_RUN, LED_ALARM};
-  for (int p : leds) {
-    digitalWrite(p, HIGH); // Active Low : 꺼짐
-    pinMode(p, OUTPUT);
-  }
+  digitalWrite(LED_PIN, HIGH); // Active Low : 꺼짐
+  pinMode(LED_PIN, OUTPUT);
 
   pinMode(10, INPUT_PULLUP);
   pinMode(11, INPUT_PULLUP);
@@ -891,14 +1008,17 @@ void setup() {
   ring.begin();
   dht.begin();
   timer2_begin();
-  servo_write(CARD_OUT); // 각도를 먼저 정하고 펄스 시작 (10차시)
+  servo_write(0, CDS_UP); // 각도를 먼저 정하고 펄스 시작 (10차시)
+  servo_write(1, arm_now);
   servo_begin();
 
   EEPROM.get(0, cal);
   cal_ok = cal.magic == CAL_MAGIC;
+  if (!cal_ok) { // 보정 값이 없다 : 측정 준비 후 SW3 길게로 보정해야 한다
+    beep(16, 300);
+  }
+  set_target(copied);
   last_seen = millis();
-
-  calibrate(); // 켤 때마다 자동 보정 (후드 앞을 비워 둔다)
 }
 
 unsigned long last_status = 0;
@@ -917,9 +1037,17 @@ void loop() {
   ev_short = ev_long = 0;
   interrupts();
 
-  if (s & 0x01) {
+  if (s & 0x01) { // SW1 짧게 : 평소면 준비, 준비 중이면 측정
     send_event(EVT_SW1);
-    copy_color();
+    if (phase == PH_NORMAL) {
+      prepare();
+    } else {
+      copy_color();
+    }
+  }
+  if ((l & 0x01) && phase == PH_READY) { // SW1 길게 : 복귀
+    send_event(EVT_SW1);
+    finish();
   }
   if (s & 0x02) {
     send_event(EVT_SW2);
@@ -929,23 +1057,28 @@ void loop() {
     send_event(EVT_SW3);
     save_slot();
   }
+  if (l & 0x04) { // SW3 길게 : 보정 (검정 -> 흰색 차례로)
+    if (phase != PH_READY) {
+      send_error(ERR_STATE);
+      beep(16, 200);
+    } else if (cal_step == 0) {
+      cal_black();
+    } else {
+      cal_white();
+    }
+  }
 
   // 3. 센서
   sonar_update();
-  bool recal = (l & 0x04) != 0;
-  if (dht_update()) {
-    send_event(EVT_RECAL_TEMP);
-    recal = true;
-  }
-  if (recal) {
-    do_calibrate();
-  }
+  dht_update();
 
   // 4. 출력
-  motor_update(false);
+  motor_update();
+  arm_update();
   lamp_update(lamp_on);
+  bool alarm = overheat || hand_stop || recal_need;
   bool blink = (millis() / 250) % 2;
-  led(LED_ALARM, overheat || (hand_stop && blink));
+  led_write(alarm ? (blink ? 255 : 0) : (lamp_on ? led_level : 0));
 
   // 5. PC 로 상태
   if (millis() - last_status >= STATUS_MS) {
