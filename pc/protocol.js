@@ -7,23 +7,26 @@
   const P = {
     STX: 0x02, ETX: 0x03, MAX_DATA: 16, TIMEOUT_MS: 100,
 
-    CMD: { PING: 0x10, GET_STATUS: 0x11, MEASURE: 0x12, CALIBRATE: 0x13, SET_MODE: 0x14,
-           SET_COLOR: 0x15, SAVE_SLOT: 0x16, SET_TURN: 0x17, SET_BRIGHT: 0x18 },
+    CMD: { PING: 0x10, GET_STATUS: 0x11, MEASURE: 0x12, PREPARE: 0x13, SET_MODE: 0x14,
+           SET_COLOR: 0x15, SAVE_SLOT: 0x16, SET_TURN: 0x17, SET_BRIGHT: 0x18, FINISH: 0x19,
+           CAL_BLACK: 0x1A, CAL_WHITE: 0x1B, SET_ARM: 0x1C },
+    ARM_LOW: 100, ARM_HIGH: 150, // 펌웨어 ARM_LOW, ARM_HIGH 와 같게
     ACK_FLAG: 0x80,
     RSP: { STATUS: 0x40, RESULT: 0x41, EVENT: 0x42, ERROR: 0xFF },
-    STATUS_LEN: 13, RESULT_LEN: 15,
+    STATUS_LEN: 16, RESULT_LEN: 15,
 
-    FLAG: { PERSON: 0x01, HAND: 0x02, OVERHEAT: 0x04, CAL_OK: 0x08, RELAY: 0x10, MOTOR: 0x20, TURN_EN: 0x40 },
+    FLAG: { PERSON: 0x01, HAND: 0x02, OVERHEAT: 0x04, CAL_OK: 0x08, RELAY: 0x10, MOTOR: 0x20, TURN_EN: 0x40, RECAL: 0x80 },
 
     ERR_TEXT: {
       1: 'LEN 이 너무 큼', 2: '끝 바이트가 ETX 아님', 3: '체크섬 틀림', 4: '패킷 도중 시간 초과',
-      5: '없는 명령', 6: '명령에 맞지 않는 LEN', 7: '값 범위 밖', 8: '물체 없음 / 너무 어두움',
+      5: '없는 명령', 6: '명령에 맞지 않는 LEN', 7: '값 범위 밖', 8: '물체 없음 / 너무 어두움', 9: '지금 단계에서 할 수 없음 (측정 준비 먼저)',
     },
     EVT_TEXT: {
-      1: 'SW1 눌림 → 측정', 2: 'SW2 눌림 → 모드 변경', 3: 'SW3 눌림 → 색 저장',
-      4: '보정 완료', 5: '보정 실패 (흰색 · 검정 차이 작음)', 6: '손 감지 → 진열대 안전 정지',
+      1: 'SW1 눌림', 2: 'SW2 눌림 → 모드 변경', 3: 'SW3 눌림 → 색 저장',
+      4: '흰색 보정 완료 (보정 끝)', 5: '흰색 보정 실패 (흰색 · 검정 차이 작음)', 6: '손 감지 → 진열대 안전 정지',
       7: '안전 정지 해제', 8: '사람 없음 → 꺼짐', 9: '사람 감지 → 켜짐', 10: '과열 → 밝기 절반',
-      11: '온도 변화 → 자동 재보정',
+      11: '온도 3℃ 넘게 바뀜 → 다시 보정 필요', 12: '측정 준비 완료 → 원뿔 통 · 슬리브를 끼우세요',
+      13: '평소로 돌아감', 14: '검정 보정 완료 → 흰 종이를 올리고 흰색 보정',
     },
     MODE_TEXT: ['복사', '돌려 보기', '숨쉬기'],
   };
@@ -96,6 +99,10 @@
       duty: d[7],
       target: d.slice(8, 12),
       bright: d[12],
+      ready: (d[13] & 1) === 1,
+      nextWhite: (d[13] & 2) === 2,
+      arm: d[14],
+      armFixed: d[15],
     };
   };
 

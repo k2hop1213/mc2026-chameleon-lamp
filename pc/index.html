@@ -49,6 +49,8 @@
       <div id="flags"></div>
     </div>
     <table>
+      <tr><td>단계</td><td id="sPhase">-</td></tr>
+      <tr><td>팔 각도</td><td id="sArm">-</td></tr>
       <tr><td>온도 / 습도</td><td id="sTemp">-</td></tr>
       <tr><td>초음파 거리</td><td id="sDist">-</td></tr>
       <tr><td>모드</td><td id="sMode">-</td></tr>
@@ -61,11 +63,19 @@
   <section class="card">
     <h2>색 측정 · 보정</h2>
     <div class="row">
-      <button data-need class="primary" id="btnMeasure">색 측정</button>
-      <button data-need id="btnCal">다시 보정</button>
+      <button data-need id="btnPrepare">① 측정 준비</button>
+      <button data-need class="primary" id="btnMeasure">② 색 측정</button>
+      <button data-need id="btnFinish">③ 복귀</button>
+    </div>
+    <div class="row">
+      <button data-need id="btnBlack">검정 보정 (빈 받침대)</button>
+      <button data-need id="btnWhite">흰색 보정 (흰 종이)</button>
+    </div>
+    <div class="row">
       <button data-need id="btnSave">지금 색 저장</button>
       <button data-need id="btnPing">PING</button>
     </div>
+    <div id="guide" style="color:var(--sub);margin:4px 0 8px">-</div>
     <table>
       <tr><td>원시값 R / G / B</td><td id="rRaw">-</td></tr>
       <tr><td>보정값 R / G / B</td><td id="rNorm">-</td></tr>
@@ -90,6 +100,12 @@
     <div class="row">밝기 <input type="range" id="bright" min="10" max="255" value="200">
       <span id="brightV">200</span> <button data-need id="btnBright">보내기</button>
     </div>
+    <h2 style="margin-top:10px">팔 각도 (서보 2)</h2>
+    <div class="row">
+      <label><input type="checkbox" id="armAuto" checked> 손 따라가기</label>
+      <input type="range" id="armAngle" min="100" max="150" value="130" disabled>
+      <span id="armV">130</span>° <button data-need id="btnArm">보내기</button>
+    </div>
     <h2 style="margin-top:10px">진열대</h2>
     <div class="row">
       <label><input type="checkbox" id="turnEn" checked> 회전 켜기</label>
@@ -110,6 +126,7 @@
       <button data-need id="tBadCmd">없는 명령</button>
       <button data-need id="tBadLen">LEN 틀림</button>
       <button data-need id="tBadVal">값 범위 밖</button>
+      <button data-need id="tState">준비 전 측정</button>
       <button data-need id="tCut">잘린 패킷</button>
     </div>
     <div id="log"></div>
@@ -199,6 +216,14 @@ function rgbwCss(c) { // W 는 흰색을 더한 것으로 화면에 근사
 }
 
 function showStatus(s) {
+  $('sPhase').textContent = s.ready ? '측정 준비 (원뿔 통 · 슬리브 장착)' : '평소 (무드등)';
+  $('sArm').textContent = s.arm + '° ' + (s.ready ? '(측정 각도)' : s.armFixed ? '(PC 고정)' : '(손 따라가기)');
+  const cal = s.flags & P.FLAG.CAL_OK;
+  $('guide').textContent = !s.ready
+    ? '① 측정 준비를 누르면 진열대가 멈추고 팔이 내려옵니다.'
+    : !cal || (s.flags & P.FLAG.RECAL)
+      ? (s.nextWhite ? '받침대에 흰 종이를 올리고 "흰색 보정"' : '원뿔 통 · 슬리브를 끼우고 받침대를 비운 채 "검정 보정"')
+      : '물건을 받침대에 올리고 ② 색 측정. 끝나면 통 · 슬리브를 빼고 ③ 복귀.';
   $('sTemp').textContent = (s.temp === null ? '읽기 실패' : s.temp.toFixed(1) + ' ℃') + ' / ' +
                            (s.humi === null ? '-' : s.humi + ' %');
   $('sDist').textContent = s.cm === null ? '150cm 밖' : s.cm + ' cm';
@@ -210,7 +235,7 @@ function showStatus(s) {
   const pill = (on, t, warn) => `<span class="pill ${on ? (warn ? 'warn' : 'on') : ''}">${t}</span>`;
   $('flags').innerHTML = pill(f & F.PERSON, '사람') + pill(f & F.HAND, '손 정지', 1) +
     pill(f & F.OVERHEAT, '과열', 1) + pill(f & F.CAL_OK, '보정됨') + pill(f & F.RELAY, '릴레이') +
-    pill(f & F.MOTOR, '회전 중') + pill(f & F.TURN_EN, '회전 켜기');
+    pill(f & F.MOTOR, '회전 중') + pill(f & F.TURN_EN, '회전 켜기') + pill(f & F.RECAL, '재보정 필요', 1);
 }
 
 function showResult(r) {
@@ -243,7 +268,7 @@ async function connect() {
   }
   writer = port.writable.getWriter();
   setConnected(true);
-  log('info', '연결됨 (9600 8N1). 보드가 리셋되어 약 3초 동안 자동 보정합니다.');
+  log('info', '연결됨 (9600 8N1). 보드가 리셋됩니다 (약 2초).');
   readLoop();
 }
 
@@ -287,15 +312,26 @@ setInterval(() => {
   if (!writer) return;
   const age = (Date.now() - lastRx) / 1000;
   $('sAge').textContent = lastRx ? age.toFixed(1) + ' 초 전' : '-';
-  $('conn').textContent = lastRx && age > 3 ? '연결됨 (응답 없음!)' : '연결됨';
+  // 측정 · 보정은 약 7초 동안 보드가 상태를 못 보내므로 10초를 기준으로
+  $('conn').textContent = lastRx && age > 10 ? '연결됨 (응답 없음!)' : '연결됨';
 }, 500);
 
 // ── 버튼 ─────────────────────────────────────────
 const C = P.CMD;
 $('btnConnect').onclick = connect;
 $('btnDisconnect').onclick = disconnect;
-$('btnMeasure').onclick = () => sendCmd(C.MEASURE, [], '측정');
-$('btnCal').onclick = () => sendCmd(C.CALIBRATE, [], '보정 (후드 앞을 비우세요)');
+$('btnPrepare').onclick = () => sendCmd(C.PREPARE, [], '측정 준비');
+$('btnMeasure').onclick = () => sendCmd(C.MEASURE, [], '측정 (약 7초)');
+$('btnFinish').onclick = () => sendCmd(C.FINISH, [], '복귀 (통 · 슬리브를 뺐는지 확인)');
+$('btnBlack').onclick = () => sendCmd(C.CAL_BLACK, [], '검정 보정 (빈 받침대)');
+$('btnWhite').onclick = () => sendCmd(C.CAL_WHITE, [], '흰색 보정 (흰 종이)');
+$('armAuto').onchange = () => ($('armAngle').disabled = $('armAuto').checked);
+$('armAngle').oninput = () => ($('armV').textContent = $('armAngle').value);
+$('btnArm').onclick = () => {
+  const a = $('armAuto').checked ? 0 : +$('armAngle').value;
+  if (a && (a < P.ARM_LOW || a > P.ARM_HIGH)) { log('err', `팔 각도는 ${P.ARM_LOW} ~ ${P.ARM_HIGH}`); return; }
+  sendCmd(C.SET_ARM, [a], a ? '팔 ' + a + '° 고정' : '팔 손 따라가기');
+};
 $('btnSave').onclick = () => sendCmd(C.SAVE_SLOT, [], '색 저장');
 $('btnPing').onclick = () => sendCmd(C.PING, [], 'PING');
 document.querySelectorAll('[data-mode]').forEach((b) => {
@@ -336,6 +372,7 @@ $('tBadSum').onclick = () => { const b = P.build(C.SET_MODE, [1]); b[4] ^= 0x55;
 $('tBadCmd').onclick = () => rawSend(P.build(0x7E), '없는 명령 → ERROR 5 기대');
 $('tBadLen').onclick = () => rawSend(P.build(C.SET_MODE, [1, 2]), 'LEN 틀림 → ERROR 6 기대');
 $('tBadVal').onclick = () => rawSend(P.build(C.SET_MODE, [9]), '값 범위 밖 → ERROR 7 기대');
+$('tState').onclick = () => rawSend(P.build(C.MEASURE), '평소 단계에서 측정 → ERROR 9 기대 (준비 상태면 그냥 측정됨)');
 $('tCut').onclick = () => rawSend(Uint8Array.from([P.STX, C.SET_MODE]), '잘린 패킷 → ERROR 4 기대');
 $('btnClear').onclick = () => ($('log').innerHTML = '');
 
