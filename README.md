@@ -11,7 +11,7 @@ PC 프로그램 : `pc/index.html` 을 **Chrome 또는 Edge** 로 열고 "보드 
 | 파일 | 내용 | env |
 |---|---|---|
 | [src/test/main.cpp](src/test/main.cpp) | 0단계 : 색이 구분되는지, 조도센서 반응 시간 확인 | `test` |
-| [src/lamp/main.cpp](src/lamp/main.cpp) | 본체 | `lamp` |
+| [src/lamp/](src/lamp/) | 본체 (역할별 8개 파일, 5장 표) | `lamp` |
 | [include/protocol.h](include/protocol.h) | UART 패킷 번호 (명령 · 응답 · 오류 · 사건) | |
 | [pc/index.html](pc/index.html) | **PC 제어판** (Web Serial, 설치 없음) | |
 | [pc/protocol.js](pc/protocol.js) · [pc/test_protocol.js](pc/test_protocol.js) | PC 쪽 패킷 만들기 · 받기 상태 기계, 그 시험 (`node pc/test_protocol.js`) | |
@@ -61,11 +61,11 @@ PC 프로그램 : `pc/index.html` 을 **Chrome 또는 Edge** 로 열고 "보드 
 
 | 상황 | 하는 일 |
 |---|---|
-| 전원을 켬 | 팔은 가장 높이, 조도센서는 링 높이. 보정 값(EEPROM)이 없으면 낮은 경고음 |
+| 전원을 켬 | 팔은 가장 높이, 조도센서는 링 높이. 보정 값은 `src/lamp/lamp.h` 에 적힌 값 |
 | **SW1 짧게** (평소) | **측정 준비** : 진열대 멈춤, 팔이 측정 각도로 내려옴, 조도센서 8mm 내려옴 → 원뿔 차광통 · 슬리브를 끼운다 |
 | **SW1 짧게** (준비) | **측정** : 링이 끔 → 빨강 → 초록 → 파랑으로 깜빡이며 재고 (약 7초), 그 색으로 바뀜. 부저가 색마다 다른 음. 여러 번 가능 |
 | **SW1 길게** (준비) | **복귀** : 통 · 슬리브를 뺀 뒤 누른다. 조도센서가 링 높이로 올라가고, 팔은 손 따라가기, 진열대 다시 회전 |
-| **SW3 길게** (준비) | **보정** : 1번째 = 빈 받침대 (검정 기준), 흰 종이를 올리고 2번째 = 흰색 기준 → EEPROM 저장 |
+| **SW3 길게** (준비) | **보정** : 1번째 = 빈 받침대 (검정 기준), 흰 종이를 올리고 2번째 = 흰색 기준 → PC 에 나온 값을 `lamp.h` 의 `BLACK_REF`, `WHITE_REF` 에 옮겨 적는다 |
 | **SW2** | 모드 : 복사한 색 → 저장한 색 3초씩 돌려 보기 → 숨쉬기 |
 | **SW3 짧게** | 지금 색 저장 (4칸) |
 | 손이 초음파 앞 10 ~ 35cm | 팔이 손을 따라 움직인다 (가까우면 낮게, 멀면 높게). 손을 빼면 그 각도 유지 |
@@ -132,7 +132,7 @@ USB 5V ──→ UNO ──→ UNO 5V 핀 ──→ 조도센서 · 가변저항
 
 | 작업 | 인터럽트 끄는 시간 | 대책 |
 |---|---|---|
-| NeoPixel `show()` | 약 0.64ms | 서보 펄스가 **끝난 직후 8ms 안**에만 보낸다 (`quiet_window()`) |
+| NeoPixel `show()` | 약 0.64ms | 서보 펄스가 **끝난 직후 8ms 안**에만 보낸다 (`quiet_time()`) |
 | DHT22 읽기 | 약 5ms | 같은 창에서만, 부저가 울리지 않을 때만, 5초에 한 번 |
 
 펄스가 끝나고 8ms 안이면 다음 펄스(20ms 주기)까지 10ms 가까이 남아, 5ms 짜리 DHT22 읽기도 겹치지 않는다.
@@ -144,11 +144,28 @@ TB6612 의 STBY 는 5V 에 고정했다 (모터를 세울 때는 정지 · 브�
 
 ## 5. 프로그램 구조
 
+### 파일
+
+| 파일 | 내용 | 주요 함수 |
+|---|---|---|
+| [lamp.h](src/lamp/lamp.h) | 핀, 설정값, **보정 기준값**, 여러 파일이 같이 쓰는 변수 · 함수 목록 | |
+| [main.cpp](src/lamp/main.cpp) | `setup` · `loop`, 스위치 처리, 단계 (평소 / 준비), 팔 | `handle_switches`, `prepare`, `finish`, `arm_update` |
+| [timers.cpp](src/lamp/timers.cpp) | 인터럽트 : 스위치, Timer1 서보 2개, Timer2 모터 PWM + 부저 | `servo_write`, `quiet_time`, `set_duty`, `play` |
+| [color.cpp](src/lamp/color.cpp) | 색 측정, 보정, 색 복사 | `measure`, `normalize`, `to_color`, `copy_color`, `cal_black`, `cal_white` |
+| [light.cpp](src/lamp/light.cpp) | 무드등, 모드, 저장한 색, LED | `set_target`, `set_mode`, `save_slot`, `lamp_update`, `led_update` |
+| [sensors.cpp](src/lamp/sensors.cpp) | 초음파 (사람 · 손), DHT22 | `read_distance`, `sonar_update`, `dht_update` |
+| [motor.cpp](src/lamp/motor.cpp) | 진열대 : 릴레이 + TB6612 | `relay_write`, `motor_forward` · `stop` · `brake`, `motor_update` |
+| [uart.cpp](src/lamp/uart.cpp) | PC 통신 | `send_packet`, `send_status`, `rx_decode`, `run_command` |
+
+여러 파일이 같은 변수를 쓰므로 `lamp.h` 에 `extern` 으로 적어 두었다 ("이 변수는 다른 .cpp 에 만들어 두었다" 는 뜻).
+
+### loop() 순서
+
 ```
-setup()  Serial 9600 8N1, 핀 · 타이머 설정, EEPROM 보정 값 읽기
+setup()  Serial 9600 8N1, 핀 · 타이머 설정, 보정 기준값 복사
 loop()
- ├ rx_decode() → run_command()  PC 명령 (받기 상태 기계)  → ACK / ERROR
- ├ 스위치 깃발 (PCINT)         → 준비 / 측정 / 복귀 / 모드 / 저장 / 보정   (EVENT 1 ~ 3, 12 ~ 14)
+ ├ uart_update() → rx_decode() → run_command()  PC 명령 (받기 상태 기계)  → ACK / ERROR
+ ├ handle_switches()           → 준비 / 측정 / 복귀 / 모드 / 저장 / 보정   (EVENT 1 ~ 3, 12 ~ 14)
  ├ sonar_update()  100ms 마다  → 사람 있음 / 손 따라 팔 목표 각도 / 손이 가까움 (EVENT 6 ~ 9)
  ├ dht_update()    5초 마다    → 과열, 온도 변화면 재보정 알림      (EVENT 10 · 11)
  ├ motor_update()              → 릴레이와 TB6612 상태 기계 (준비 중에는 멈춤)
@@ -163,10 +180,10 @@ ISR 은 짧게 깃발 · 핀만 바꾸고, 시간이 걸리는 일은 전부 loo
 
 | ISR | 하는 일 | loop() 가 쓰는 것 |
 |---|---|---|
-| `PCINT0_vect` (SW1 ~ 3) | 누른 시간을 재서 `ev_short` · `ev_long` 깃발 | 인터럽트를 잠깐 끄고 깃발을 읽고 지운다 |
+| `PCINT0_vect` (SW1 ~ 3) | 누른 시간을 재서 `sw_event` (짧게) · `sw_long` (길게) 깃발 | 인터럽트를 잠깐 끄고 깃발을 읽고 지운다 |
 | `TIMER1_COMPA_vect` | 서보 1 펄스 시작 (A0 HIGH) | `servo_write()` 가 `pulse_ticks[]` 만 바꾼다 |
-| `TIMER1_COMPB_vect` | 1번째 : 서보 1 끝 + 서보 2 시작 (D4), OCR1B 를 뒤로 옮김. 2번째 : 서보 2 끝, `pulse_end_ms` 기록 | `quiet_window()` 로 NeoPixel · DHT22 시점 결정 |
-| `TIMER2_OVF_vect` | 부저 핀 뒤집기, 남은 길이 줄이기 | `beep()` 이 음 높이 · 길이만 정한다 |
+| `TIMER1_COMPB_vect` | 1번째 : 서보 1 끝 + 서보 2 시작 (D4), OCR1B 를 뒤로 옮김. 2번째 : 서보 2 끝, `pulse_end` 기록 | `quiet_time()` 로 NeoPixel · DHT22 시점 결정 |
+| `TIMER2_OVF_vect` | 부저 핀 뒤집기, 남은 길이 줄이기 | `play()` 가 음 높이 · 길이만 정한다 |
 | (UART 수신, Arduino 코어) | 받은 바이트를 64바이트 버퍼에 | `rx_decode()` 가 버퍼를 꺼내 상태 기계로 |
 
 ### 상태 기계 (FSM) 4개
@@ -174,26 +191,27 @@ ISR 은 짧게 깃발 · 핀만 바꾸고, 시간이 걸리는 일은 전부 loo
 | FSM | 상태 |
 |---|---|
 | UART 받기 `rx_decode()` | WAIT_STX → GET_CMD → GET_LEN → GET_DATA → GET_SUM → WAIT_ETX ([docs/protocol.md](docs/protocol.md)) |
-| 단계 `phase` | 평소 ⇄ 준비 (SW1 짧게 · PREPARE / SW1 길게 · FINISH). 준비 안에서 보정 차례 `cal_step` 검정 → 흰색 |
-| 진열대 `motor_update()` | M_OFF → M_POWERING → M_RUN → M_STOPPING (아래) |
+| 단계 `stage` | 평소 ⇄ 준비 (SW1 짧게 · PREPARE / SW1 길게 · FINISH). 준비 안에서 보정 차례 `cal_step` 검정 → 흰색 |
+| 진열대 `motor_update()` | MOTOR_OFF → MOTOR_POWER → MOTOR_RUN → MOTOR_STOPPING (아래) |
 | 무드등 모드 | 복사 → 돌려 보기 → 숨쉬기 (SW2 또는 SET_MODE) |
 
 ### 진열대 모터 상태 기계
 
 ```
-M_OFF ──(원함, 릴레이 3초 지남)──→ 릴레이 ON → M_POWERING ──(100ms)──→ 모터 출발 → M_RUN
-  ↑                                                                              │ 원하지 않음
-  └──(0.8초 지남 + 릴레이 3초 지남) 릴레이 OFF ←── M_STOPPING ←── 손이면 브레이크, 아니면 정지
+MOTOR_OFF ──(원함, 릴레이 3초 지남)──→ 릴레이 ON → MOTOR_POWER ──(100ms)──→ 모터 출발 → MOTOR_RUN
+  ↑                                                                                     │ 원하지 않음
+  └──(0.8초 지남 + 릴레이 3초 지남) 릴레이 OFF ←── MOTOR_STOPPING ←── 손이면 브레이크, 아니면 정지
 ```
 
 - **켤 때** : 릴레이를 먼저 붙이고 (동작 최대 10ms) 그 뒤에 모터를 돌린다.
 - **끌 때** : 모터를 먼저 세우고, 전류가 없어진 뒤에 릴레이를 뗀다. 전류가 흐를 때 접점을 끊으면 불꽃으로 접점이 상한다 (12차시, 유도 부하 정격이 낮은 이유).
 - 릴레이는 한 번 바뀌면 **3초 동안 다시 안 바꾼다** (12차시 실습3, 접점 수명 10⁵ 회).
 
-### 테스트 결과로 고칠 설정값 (`src/lamp/main.cpp` 맨 위)
+### 테스트 결과로 고칠 설정값 ([src/lamp/lamp.h](src/lamp/lamp.h))
 
 | 이름 | 기본값 | 의미 |
 |---|---|---|
+| `BLACK_REF`, `WHITE_REF` | 30, 300 (임시) | **보정 기준값**. 준비 단계에서 SW3 길게로 재고, PC 의 "보정 값" 칸을 그대로 옮겨 적는다 |
 | `MEASURE_LEVEL`, `SETTLE_MS` | 200, 1000 | 측정 밝기, 색을 바꾸고 읽기까지 시간 |
 | `EMPTY_TOTAL`, `GRAY_SAT`, `SAT_BOOST` | 0.15, 0.15, 0.6 | 물체 없음, 무채색, 채도 강조 |
 | `CDS_UP`, `CDS_DOWN` | 20, 160 | 서보 1 : 조도센서가 링 면과 같은 높이 / 8mm 아래 (기구에 맞춰) |
@@ -220,7 +238,10 @@ M_OFF ──(원함, 릴레이 3초 지남)──→ 릴레이 ON → M_POWERING
 측정할 때 원뿔 차광통을 씌워 바깥 빛을 막고, 그래도 남는 빛은 매번 링을 끈 값을 재서 뺍니다. 링 빛이 조도센서로 바로 들어가는 것은 서보가 조도센서를 8mm 내리고 그 둘레에 차광 슬리브를 씌워 막습니다. 남는 새는 빛은 빈 받침대(검게 칠함)에서 잰 값을 검정 기준으로 빼서 없앱니다.
 
 **Q. 보정은 왜, 어떻게?**
-조도센서는 초록빛에 가장 민감하고 NeoPixel 도 색마다 밝기가 달라서, 그대로 비교하면 흰 종이도 초록으로 치우칩니다. 빈 받침대를 0, 흰 종이를 1 로 두는 2점 보정을 합니다. 준비 단계에서 SW3 를 길게 두 번 (빈 받침대 → 흰 종이) 누르면 되고, 결과는 EEPROM 에 저장해 다시 켜도 남습니다.
+조도센서는 초록빛에 가장 민감하고 NeoPixel 도 색마다 밝기가 달라서, 그대로 비교하면 흰 종이도 초록으로 치우칩니다. 빈 받침대를 0, 흰 종이를 1 로 두는 2점 보정을 합니다. 준비 단계에서 SW3 를 길게 두 번 (빈 받침대 → 흰 종이) 누르면 되고, PC 에 나온 값을 `lamp.h` 의 `BLACK_REF`, `WHITE_REF` 상수에 옮겨 적어 두면 다시 켜도 그 값으로 시작합니다.
+
+**Q. 보정 값을 왜 코드 상수로 넣었나?**
+보드가 리셋되면 변수 값이 지워지고, PC 제어판이 포트를 열 때마다 UNO 가 리셋됩니다. 매번 보정하면 시연 때 14초가 걸리므로, 한 번 잰 값을 상수로 적어 두고 조명 · 온도가 바뀌었을 때만 다시 잽니다.
 
 **Q. 왜 온도가 바뀌면 다시 보정하나?**
 CdS 는 온도에 따라 저항이 달라지는 반도체라 같은 빛에서도 값이 조금씩 변합니다. DHT22 로 보정할 때의 온도를 저장해 두고, 지금 온도와 3℃ 넘게 차이 나면 알림음 · LED 깜빡임 · PC 표시로 다시 보정하라고 알립니다. 원뿔 통과 흰 종이가 필요해서 자동으로는 하지 않습니다.
@@ -240,10 +261,10 @@ CdS 는 온도에 따라 저항이 달라지는 반도체라 같은 빛에서도
 Fast PWM, TOP 255, 8분주라 16MHz / (8 × 256) = 7.8kHz 입니다. 11차시의 20kHz 보다 낮아 모터에서 작은 소리가 날 수 있지만, 오버플로 인터럽트로 부저도 내야 해서 인터럽트가 너무 자주 불리지 않는 8분주를 골랐습니다. (1분주면 초당 62500번이라 CPU 를 너무 많이 쓴다)
 
 **Q. PWM 듀티 0 을 따로 처리한 이유는?**
-Fast PWM 은 OCR 이 0 이어도 한 주기에 한 칸은 HIGH 가 나옵니다. 완전히 끄려고 0 일 때는 핀을 타이머에서 떼고 LOW 로 둡니다. (`pwm_write()`)
+Fast PWM 은 OCR 이 0 이어도 한 주기에 한 칸은 HIGH 가 나옵니다. 완전히 끄려고 0 일 때는 핀을 타이머에서 떼고 LOW 로 둡니다. (`set_duty()`)
 
 **Q. NeoPixel 과 DHT22 가 서보를 떨게 하지 않나?**
-둘 다 정확한 타이밍 때문에 잠깐 인터럽트를 끕니다 (0.64ms, 약 5ms). 그때 서보 펄스의 끝 인터럽트가 늦어지면 펄스가 길어져 서보가 움찔합니다. 그래서 서보 펄스가 끝날 때 시각을 남기고, 끝난 뒤 8ms 안에만 두 작업을 합니다. 두 펄스가 합쳐 최대 약 5ms 라, 20ms 주기에서 다음 펄스까지 7ms 넘게 남습니다. (`quiet_window()`)
+둘 다 정확한 타이밍 때문에 잠깐 인터럽트를 끕니다 (0.64ms, 약 5ms). 그때 서보 펄스의 끝 인터럽트가 늦어지면 펄스가 길어져 서보가 움찔합니다. 그래서 서보 펄스가 끝날 때 시각을 남기고, 끝난 뒤 8ms 안에만 두 작업을 합니다. 두 펄스가 합쳐 최대 약 5ms 라, 20ms 주기에서 다음 펄스까지 7ms 넘게 남습니다. (`quiet_time()`)
 
 **Q. 타이머 하나로 서보 2개를 어떻게?** ★
 서보 펄스는 20ms 중 0.5 ~ 2.4ms 만 HIGH 라서 두 펄스를 **차례로** 내면 됩니다. 비교 일치 A(주기 시작)에서 서보 1 을 켜고, 비교 일치 B 에서 서보 1 을 끄면서 서보 2 를 켜고, OCR1B 를 '서보 1 길이 + 서보 2 길이' 로 옮겨 두면 B 가 한 번 더 일어나 서보 2 를 끕니다.
