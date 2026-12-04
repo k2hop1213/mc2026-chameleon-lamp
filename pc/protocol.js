@@ -12,10 +12,10 @@
            CAL_BLACK: 0x1A, CAL_WHITE: 0x1B, SET_ARM: 0x1C },
     ARM_LOW: 100, ARM_HIGH: 150, // 펌웨어 ARM_LOW, ARM_HIGH 와 같게
     ACK_FLAG: 0x80,
-    RSP: { STATUS: 0x40, RESULT: 0x41, EVENT: 0x42, ERROR: 0xFF },
-    STATUS_LEN: 16, RESULT_LEN: 15,
+    RSP: { STATUS: 0x40, RESULT: 0x41, EVENT: 0x42, CAL: 0x43, ERROR: 0xFF },
+    STATUS_LEN: 16, RESULT_LEN: 15, CAL_LEN: 7,
 
-    FLAG: { PERSON: 0x01, HAND: 0x02, OVERHEAT: 0x04, CAL_OK: 0x08, RELAY: 0x10, MOTOR: 0x20, TURN_EN: 0x40, RECAL: 0x80 },
+    FLAG: { PERSON: 0x01, HAND: 0x02, OVERHEAT: 0x04, CAL_NEW: 0x08, RELAY: 0x10, MOTOR: 0x20, TURN_EN: 0x40, RECAL: 0x80 },
 
     ERR_TEXT: {
       1: 'LEN 이 너무 큼', 2: '끝 바이트가 ETX 아님', 3: '체크섬 틀림', 4: '패킷 도중 시간 초과',
@@ -104,6 +104,11 @@
       arm: d[14],
       armFixed: d[15],
     };
+  };
+
+  // 보정 값 : kind 0 검정 / 1 흰색, R G B
+  P.decodeCal = function (d) {
+    return { kind: d[0], rgb: [u16(d, 1), u16(d, 3), u16(d, 5)] };
   };
 
   P.decodeResult = function (d) {

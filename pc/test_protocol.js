@@ -58,6 +58,10 @@ check('max len', got.length === 1 && got[0][1].length === 16 && errs.length === 
 parser.feed([0x02, 0x40, 17], 2000);
 check('len too big', errs[0] === 'LEN 너무 큼: 17');
 
+// 7-3. CAL 해석
+const cl = P.decodeCal([1, 0x01, 0x2C, 0x00, 0xFA, 0x00, 0x05]);
+check('cal', cl.kind === 1 && cl.rgb.join() === '300,250,5');
+
 // 8. RESULT 해석
 const r = P.decodeResult([0x01, 0x2C, 0, 50, 0, 10, 255, 40, 0, 0x00, 0x0F, 255, 30, 0, 0]);
 check('result', r.raw.join() === '300,50,10' && r.hue === 15 && r.rgbw.join() === '255,30,0,0');

@@ -76,6 +76,8 @@
       <button data-need id="btnPing">PING</button>
     </div>
     <div id="guide" style="color:var(--sub);margin:4px 0 8px">-</div>
+    <h2 style="margin-top:10px">보정 값 → <code>src/lamp/lamp.h</code> 에 옮겨 적기</h2>
+    <pre id="calCode" style="background:#f3f3f3;padding:6px;border-radius:6px;font-size:12px;white-space:pre-wrap">아직 보정하지 않음 (코드에 적힌 값을 쓰는 중)</pre>
     <table>
       <tr><td>원시값 R / G / B</td><td id="rRaw">-</td></tr>
       <tr><td>보정값 R / G / B</td><td id="rNorm">-</td></tr>
@@ -194,6 +196,7 @@ function onPacket(cmd, d) {
   replyArrived(cmd);
   if (cmd === P.RSP.STATUS && d.length === P.STATUS_LEN) showStatus(P.decodeStatus(d));
   if (cmd === P.RSP.RESULT && d.length === P.RESULT_LEN) showResult(P.decodeResult(d));
+  if (cmd === P.RSP.CAL && d.length === P.CAL_LEN) showCal(P.decodeCal(d));
 }
 
 function describe(cmd, d) {
@@ -201,6 +204,7 @@ function describe(cmd, d) {
   if (cmd === P.RSP.ERROR) return 'ERROR ' + d[0] + ' : ' + (P.ERR_TEXT[d[0]] || '?');
   if (cmd === P.RSP.EVENT) return 'EVENT ' + d[0] + ' : ' + (P.EVT_TEXT[d[0]] || '?');
   if (cmd === P.RSP.RESULT) return 'RESULT';
+  if (cmd === P.RSP.CAL) return 'CAL ' + (d[0] ? '흰색' : '검정');
   if (cmd === P.RSP.STATUS) return 'STATUS';
   return '?';
 }
@@ -218,10 +222,9 @@ function rgbwCss(c) { // W 는 흰색을 더한 것으로 화면에 근사
 function showStatus(s) {
   $('sPhase').textContent = s.ready ? '측정 준비 (원뿔 통 · 슬리브 장착)' : '평소 (무드등)';
   $('sArm').textContent = s.arm + '° ' + (s.ready ? '(측정 각도)' : s.armFixed ? '(PC 고정)' : '(손 따라가기)');
-  const cal = s.flags & P.FLAG.CAL_OK;
   $('guide').textContent = !s.ready
     ? '① 측정 준비를 누르면 진열대가 멈추고 팔이 내려옵니다.'
-    : !cal || (s.flags & P.FLAG.RECAL)
+    : (s.flags & P.FLAG.RECAL) || s.nextWhite
       ? (s.nextWhite ? '받침대에 흰 종이를 올리고 "흰색 보정"' : '원뿔 통 · 슬리브를 끼우고 받침대를 비운 채 "검정 보정"')
       : '물건을 받침대에 올리고 ② 색 측정. 끝나면 통 · 슬리브를 빼고 ③ 복귀.';
   $('sTemp').textContent = (s.temp === null ? '읽기 실패' : s.temp.toFixed(1) + ' ℃') + ' / ' +
@@ -234,8 +237,16 @@ function showStatus(s) {
   const F = P.FLAG, f = s.flags;
   const pill = (on, t, warn) => `<span class="pill ${on ? (warn ? 'warn' : 'on') : ''}">${t}</span>`;
   $('flags').innerHTML = pill(f & F.PERSON, '사람') + pill(f & F.HAND, '손 정지', 1) +
-    pill(f & F.OVERHEAT, '과열', 1) + pill(f & F.CAL_OK, '보정됨') + pill(f & F.RELAY, '릴레이') +
+    pill(f & F.OVERHEAT, '과열', 1) + pill(f & F.CAL_NEW, '새 보정값 (코드에 옮겨 적기)', 1) + pill(f & F.RELAY, '릴레이') +
     pill(f & F.MOTOR, '회전 중') + pill(f & F.TURN_EN, '회전 켜기') + pill(f & F.RECAL, '재보정 필요', 1);
+}
+
+const calText = { 0: null, 1: null };
+function showCal(c) {
+  const name = c.kind ? 'WHITE_REF' : 'BLACK_REF';
+  calText[c.kind] = `const int ${name}[3] = {${c.rgb.join(', ')}};`;
+  $('calCode').textContent = [calText[0], calText[1]].filter(Boolean).join(String.fromCharCode(10)) +
+    String.fromCharCode(10) + '// 온도 ' + ($('sTemp').textContent || '-') + ' 에서 잼';
 }
 
 function showResult(r) {
