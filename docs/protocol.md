@@ -1,6 +1,6 @@
 # 카멜레온 무드등 UART 프로토콜 명세서
 
-UNO 펌웨어(`src/lamp/uart.cpp`, `include/protocol.h`)와 PC 프로그램(`pc/index.html`, `pc/protocol.js`)이 이 명세를 따른다.
+UNO 펌웨어(`src/lamp/main.cpp`, `include/protocol.h`)와 PC 프로그램(`pc/index.html`, `pc/protocol.js`)이 이 명세를 따른다.
 패킷 형식은 수업 5차시(UART 프로토콜)의 STX · CMD · LEN · DATA · SUM · ETX 형식을 그대로 썼다.
 
 ## 1. 통신 설정
@@ -57,7 +57,7 @@ WAIT_STX ─0x02─→ GET_CMD ─→ GET_LEN ─┬─ LEN=0 ──────
  진열대 회전                  MEASURE · CAL_BLACK · CAL_WHITE 가능 (여러 번)
 ```
 
-보정 순서 (준비 단계) : 원뿔 통 · 슬리브 장착, 받침대 비움 → **CAL_BLACK** → 흰 종이 올림 → **CAL_WHITE** → PC 에 나온 CAL 값을 `src/lamp/lamp.h` 의 `BLACK_REF`, `WHITE_REF` 에 옮겨 적는다
+보정 순서 (준비 단계) : 원뿔 통 · 슬리브 장착, 받침대 비움 → **CAL_BLACK** → 흰 종이 올림 → **CAL_WHITE** → PC 에 나온 CAL 값을 `src/lamp/main.cpp` 의 `BLACK_REF`, `WHITE_REF` 에 옮겨 적는다
 
 > 보정 값은 코드 상수로 넣는다. 리셋되면 코드에 적힌 값으로 돌아간다 (PC 가 포트를 열 때마다 보드가 리셋되므로, 잰 값은 꼭 코드에 옮겨 적는다).
 

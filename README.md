@@ -11,7 +11,7 @@ PC 프로그램 : `pc/index.html` 을 **Chrome 또는 Edge** 로 열고 "보드 
 | 파일 | 내용 | env |
 |---|---|---|
 | [src/test/main.cpp](src/test/main.cpp) | 0단계 : 색이 구분되는지, 조도센서 반응 시간 확인 | `test` |
-| [src/lamp/](src/lamp/) | 본체 (역할별 8개 파일, 5장 표) | `lamp` |
+| [src/lamp/main.cpp](src/lamp/main.cpp) | 본체 (구역 15개, 5장 표) | `lamp` |
 | [include/protocol.h](include/protocol.h) | UART 패킷 번호 (명령 · 응답 · 오류 · 사건) | |
 | [pc/index.html](pc/index.html) | **PC 제어판** (Web Serial, 설치 없음) | |
 | [pc/protocol.js](pc/protocol.js) · [pc/test_protocol.js](pc/test_protocol.js) | PC 쪽 패킷 만들기 · 받기 상태 기계, 그 시험 (`node pc/test_protocol.js`) | |
@@ -61,11 +61,11 @@ PC 프로그램 : `pc/index.html` 을 **Chrome 또는 Edge** 로 열고 "보드 
 
 | 상황 | 하는 일 |
 |---|---|
-| 전원을 켬 | 팔은 가장 높이, 조도센서는 링 높이. 보정 값은 `src/lamp/lamp.h` 에 적힌 값 |
+| 전원을 켬 | 팔은 가장 높이, 조도센서는 링 높이. 보정 값은 `src/lamp/main.cpp` "3. 보정 기준값" 에 적힌 값 |
 | **SW1 짧게** (평소) | **측정 준비** : 진열대 멈춤, 팔이 측정 각도로 내려옴, 조도센서 8mm 내려옴 → 원뿔 차광통 · 슬리브를 끼운다 |
 | **SW1 짧게** (준비) | **측정** : 링이 끔 → 빨강 → 초록 → 파랑으로 깜빡이며 재고 (약 7초), 그 색으로 바뀜. 부저가 색마다 다른 음. 여러 번 가능 |
 | **SW1 길게** (준비) | **복귀** : 통 · 슬리브를 뺀 뒤 누른다. 조도센서가 링 높이로 올라가고, 팔은 손 따라가기, 진열대 다시 회전 |
-| **SW3 길게** (준비) | **보정** : 1번째 = 빈 받침대 (검정 기준), 흰 종이를 올리고 2번째 = 흰색 기준 → PC 에 나온 값을 `lamp.h` 의 `BLACK_REF`, `WHITE_REF` 에 옮겨 적는다 |
+| **SW3 길게** (준비) | **보정** : 1번째 = 빈 받침대 (검정 기준), 흰 종이를 올리고 2번째 = 흰색 기준 → PC 에 나온 값을 `main.cpp` 의 `BLACK_REF`, `WHITE_REF` 에 옮겨 적는다 |
 | **SW2** | 모드 : 복사한 색 → 저장한 색 3초씩 돌려 보기 → 숨쉬기 |
 | **SW3 짧게** | 지금 색 저장 (4칸) |
 | 손이 초음파 앞 10 ~ 35cm | 팔이 손을 따라 움직인다 (가까우면 낮게, 멀면 높게). 손을 빼면 그 각도 유지 |
@@ -144,27 +144,30 @@ TB6612 의 STBY 는 5V 에 고정했다 (모터를 세울 때는 정지 · 브�
 
 ## 5. 프로그램 구조
 
-### 파일
+### 구역 ([src/lamp/main.cpp](src/lamp/main.cpp) 한 파일)
 
-| 파일 | 내용 | 주요 함수 |
+| 구역 | 내용 | 주요 함수 |
 |---|---|---|
-| [lamp.h](src/lamp/lamp.h) | 핀, 설정값, **보정 기준값**, 여러 파일이 같이 쓰는 변수 · 함수 목록 | |
-| [main.cpp](src/lamp/main.cpp) | `setup` · `loop`, 스위치 처리, 단계 (평소 / 준비), 팔 | `handle_switches`, `prepare`, `finish`, `arm_update` |
-| [timers.cpp](src/lamp/timers.cpp) | 인터럽트 : 스위치, Timer1 서보 2개, Timer2 모터 PWM + 부저 | `servo_write`, `quiet_time`, `set_duty`, `play` |
-| [color.cpp](src/lamp/color.cpp) | 색 측정, 보정, 색 복사 | `measure`, `normalize`, `to_color`, `copy_color`, `cal_black`, `cal_white` |
-| [light.cpp](src/lamp/light.cpp) | 무드등, 모드, 저장한 색, LED | `set_target`, `set_mode`, `save_slot`, `lamp_update`, `led_update` |
-| [sensors.cpp](src/lamp/sensors.cpp) | 초음파 (사람 · 손), DHT22 | `read_distance`, `sonar_update`, `dht_update` |
-| [motor.cpp](src/lamp/motor.cpp) | 진열대 : 릴레이 + TB6612 | `relay_write`, `motor_forward` · `stop` · `brake`, `motor_update` |
-| [uart.cpp](src/lamp/uart.cpp) | PC 통신 | `send_packet`, `send_status`, `rx_decode`, `run_command` |
-
-여러 파일이 같은 변수를 쓰므로 `lamp.h` 에 `extern` 으로 적어 두었다 ("이 변수는 다른 .cpp 에 만들어 두었다" 는 뜻).
+| 1 ~ 3 | 핀, 설정값, **보정 기준값** (`BLACK_REF`, `WHITE_REF`) | |
+| 4 | UART 보내기 | `send_packet`, `send_ack`, `send_error`, `send_event` |
+| 5 | 스위치 : 핀 변화 인터럽트, 짧게 / 길게 | `ISR(PCINT0_vect)` |
+| 6 | 서보 2개 : Timer1 | `servo_begin`, `servo_write`, `quiet_time` |
+| 7 | 모터 PWM + 부저 : Timer2 | `timer2_init`, `set_duty`, `play` |
+| 8 | 무드등 + LED | `set_target`, `set_mode`, `save_slot`, `lamp_update`, `led_update` |
+| 9 | 온습도 | `dht_update` |
+| 10 | 색 측정 · 보정 | `measure`, `normalize`, `to_color`, `copy_color`, `cal_black`, `cal_white` |
+| 11 | 단계 (평소 / 준비) + 팔 | `prepare`, `finish`, `arm_update` |
+| 12 | 초음파 | `read_distance`, `sonar_update` |
+| 13 | 진열대 : 릴레이 + TB6612 | `relay_write`, `motor_forward` · `stop` · `brake`, `motor_update` |
+| 14 | UART 받기 + 명령 실행 | `send_status`, `rx_decode`, `run_command` |
+| 15 | 스위치 처리, setup / loop | `handle_switches` |
 
 ### loop() 순서
 
 ```
 setup()  Serial 9600 8N1, 핀 · 타이머 설정, 보정 기준값 복사
 loop()
- ├ uart_update() → rx_decode() → run_command()  PC 명령 (받기 상태 기계)  → ACK / ERROR
+ ├ rx_decode() → run_command()  PC 명령 (받기 상태 기계)  → ACK / ERROR
  ├ handle_switches()           → 준비 / 측정 / 복귀 / 모드 / 저장 / 보정   (EVENT 1 ~ 3, 12 ~ 14)
  ├ sonar_update()  100ms 마다  → 사람 있음 / 손 따라 팔 목표 각도 / 손이 가까움 (EVENT 6 ~ 9)
  ├ dht_update()    5초 마다    → 과열, 온도 변화면 재보정 알림      (EVENT 10 · 11)
@@ -207,7 +210,7 @@ MOTOR_OFF ──(원함, 릴레이 3초 지남)──→ 릴레이 ON → MOTOR_
 - **끌 때** : 모터를 먼저 세우고, 전류가 없어진 뒤에 릴레이를 뗀다. 전류가 흐를 때 접점을 끊으면 불꽃으로 접점이 상한다 (12차시, 유도 부하 정격이 낮은 이유).
 - 릴레이는 한 번 바뀌면 **3초 동안 다시 안 바꾼다** (12차시 실습3, 접점 수명 10⁵ 회).
 
-### 테스트 결과로 고칠 설정값 ([src/lamp/lamp.h](src/lamp/lamp.h))
+### 테스트 결과로 고칠 설정값 ([src/lamp/main.cpp](src/lamp/main.cpp) 1 ~ 3 구역)
 
 | 이름 | 기본값 | 의미 |
 |---|---|---|
@@ -238,7 +241,7 @@ MOTOR_OFF ──(원함, 릴레이 3초 지남)──→ 릴레이 ON → MOTOR_
 측정할 때 원뿔 차광통을 씌워 바깥 빛을 막고, 그래도 남는 빛은 매번 링을 끈 값을 재서 뺍니다. 링 빛이 조도센서로 바로 들어가는 것은 서보가 조도센서를 8mm 내리고 그 둘레에 차광 슬리브를 씌워 막습니다. 남는 새는 빛은 빈 받침대(검게 칠함)에서 잰 값을 검정 기준으로 빼서 없앱니다.
 
 **Q. 보정은 왜, 어떻게?**
-조도센서는 초록빛에 가장 민감하고 NeoPixel 도 색마다 밝기가 달라서, 그대로 비교하면 흰 종이도 초록으로 치우칩니다. 빈 받침대를 0, 흰 종이를 1 로 두는 2점 보정을 합니다. 준비 단계에서 SW3 를 길게 두 번 (빈 받침대 → 흰 종이) 누르면 되고, PC 에 나온 값을 `lamp.h` 의 `BLACK_REF`, `WHITE_REF` 상수에 옮겨 적어 두면 다시 켜도 그 값으로 시작합니다.
+조도센서는 초록빛에 가장 민감하고 NeoPixel 도 색마다 밝기가 달라서, 그대로 비교하면 흰 종이도 초록으로 치우칩니다. 빈 받침대를 0, 흰 종이를 1 로 두는 2점 보정을 합니다. 준비 단계에서 SW3 를 길게 두 번 (빈 받침대 → 흰 종이) 누르면 되고, PC 에 나온 값을 `main.cpp` 의 `BLACK_REF`, `WHITE_REF` 상수에 옮겨 적어 두면 다시 켜도 그 값으로 시작합니다.
 
 **Q. 보정 값을 왜 코드 상수로 넣었나?**
 보드가 리셋되면 변수 값이 지워지고, PC 제어판이 포트를 열 때마다 UNO 가 리셋됩니다. 매번 보정하면 시연 때 14초가 걸리므로, 한 번 잰 값을 상수로 적어 두고 조명 · 온도가 바뀌었을 때만 다시 잽니다.
