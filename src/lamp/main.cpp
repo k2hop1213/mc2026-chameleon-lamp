@@ -14,46 +14,50 @@
 
   핀
     NeoPixel A4   조도센서 A3   가변저항 A1   부저 A2   서보1 A0   서보2 D4
-    초음파 Trig A5 / Echo D13   DHT22 D6   LED D5 (Active Low, PWM)
-    TB6612 PWMA D3, AIN1 D7, AIN2 D8 (STBY -> 5V)   릴레이 IN D9
-    SW1 ~ SW3 D10 ~ D12 (PB2 ~ PB4)   UART D0, D1
+    초음파 Trig A5 / Echo D13   DHT22 D2   LED D5 (Active Low)
+    TB6612 PWMA D6, AIN1 D7, AIN2 D8 (STBY -> 5V)   릴레이 IN D9
+    SW1 ~ SW3 D10 ~ D12   UART D0, D1
 
-  타이머
-    Timer0 : millis(), LED PWM (D5 = OC0B)
-    Timer1 : 서보 2개 (10차시, CTC 20ms)
-    Timer2 : 모터 PWM (D3 = OC2B) + 오버플로 인터럽트로 부저
+  타이머 (Arduino 함수가 알아서 쓴다)
+    Timer0 : millis(), analogWrite D5 (LED) · D6 (모터)
+    Timer1 : Servo 라이브러리 (서보 2개)
+    Timer2 : tone() (부저)
 
   구역
      1 ~ 3  핀, 설정값, 보정 기준값
-     4      UART 보내기               5  스위치 (PCINT)
-     6      서보 2개 (Timer1)         7  모터 PWM + 부저 (Timer2)
+     4      UART 보내기               5  스위치
+     6      서보 2개                  7  부저
      8      무드등 + LED              9  온습도
     10      색 측정 · 보정           11  단계 (평소 / 준비) + 팔
     12      초음파                   13  진열대 (릴레이 + TB6612)
-    14      UART 받기 + 명령         15  스위치 처리, setup / loop
+    14      UART 받기 + 명령         15  setup / loop
 */
 
 #include <Arduino.h>
 #include <Adafruit_NeoPixel.h>
 #include <DHT.h>
-#include <avr/interrupt.h>
+#include <Servo.h>
 
 #include "protocol.h"
 
 // =============================================================
 //  1. 하드웨어 설정
 // =============================================================
-const int NEO_PIN = A4;  // NeoPixel 링
-const int CDS_PIN = A3;  // 조도센서
-const int POT_PIN = A1;  // 가변저항
-const int TRIG_PIN = A5; // 초음파
+const int NEO_PIN = A4;       // NeoPixel 링
+const int CDS_PIN = A3;       // 조도센서
+const int POT_PIN = A1;       // 가변저항
+const int BUZZER_PIN = A2;    // 수동 부저
+const int SERVO_CDS_PIN = A0; // 서보1 : 조도센서 높이
+const int SERVO_ARM_PIN = 4;  // 서보2 : 팔 각도
+const int TRIG_PIN = A5;      // 초음파
 const int ECHO_PIN = 13;
-const int DHT_PIN = 6;
-const int AIN1_PIN = 7;  // TB6612
+const int DHT_PIN = 2;
+const int LED_PIN = 5;        // Active Low, PWM
+const int PWMA_PIN = 6;       // TB6612 속도 (PWM)
+const int AIN1_PIN = 7;       // TB6612 방향
 const int AIN2_PIN = 8;
 const int RELAY_PIN = 9;
-const int LED_PIN = 5;   // Active Low
-// 서보1 A0 (PC0), 서보2 D4 (PD4), 부저 A2 (PC2), PWMA D3 (PD3) 는 레지스터로 다룬다
+const int SW_PIN[3] = {10, 11, 12}; // SW1 ~ SW3
 
 const int RING_COUNT = 16;
 const int RELAY_ON = HIGH; // 점퍼 H
@@ -61,6 +65,8 @@ const int RELAY_OFF = LOW;
 
 Adafruit_NeoPixel ring(RING_COUNT, NEO_PIN, NEO_GRBW + NEO_KHZ800);
 DHT dht(DHT_PIN, DHT22);
+Servo servo_cds; // 서보1
+Servo servo_arm; // 서보2
 
 // =============================================================
 //  2. 설정값 (테스트 후 고친다)
@@ -130,155 +136,79 @@ void send_event(byte code) {
 }
 
 // =============================================================
-//  5. 스위치 : 핀 변화 인터럽트, 짧게 / 길게         (2차시)
+//  5. 스위치 : 채터링 제거 + 짧게 / 길게             (12차시 방식)
 // =============================================================
-const unsigned long LONG_MS = 800;  // 이보다 오래 누르면 길게
-const unsigned long BOUNCE_MS = 30; // 이보다 짧으면 채터링
+const unsigned long DEBOUNCE_MS = 20; // 이 시간 동안 같은 값이면 진짜로 바뀐 것
+const unsigned long LONG_MS = 800;    // 이보다 오래 누르면 길게
 
-volatile byte sw_event = 0; // 짧게 눌림  bit0 SW1, bit1 SW2, bit2 SW3
-volatile byte sw_long = 0;  // 길게 눌림
-volatile byte prev_pb = 0x1C;
-volatile unsigned long sw_time[3]; // 누른 시각
+bool sw_last[3] = {HIGH, HIGH, HIGH};   // 지난번에 읽은 값
+bool sw_stable[3] = {HIGH, HIGH, HIGH}; // 채터링을 걸러낸 값
+unsigned long sw_changed[3];            // 값이 바뀐 시각
+unsigned long sw_down[3];               // 누른 시각
 
-ISR(PCINT0_vect) {
-  byte now = PINB & 0x1C;
-  byte fell = prev_pb & ~now; // 1 -> 0 : 눌림
-  byte rose = ~prev_pb & now; // 0 -> 1 : 뗌
-  prev_pb = now;
+// 뗀 순간에 누른 시간을 보고 짧게 / 길게를 정한다.  bit0 SW1, bit1 SW2, bit2 SW3
+void read_switches(byte &shorts, byte &longs) {
+  shorts = 0;
+  longs = 0;
+  for (int i = 0; i < 3; i++) {
+    bool sw = digitalRead(SW_PIN[i]);
 
-  for (byte i = 0; i < 3; i++) {
-    byte mask = 0x04 << i;
-    if (fell & mask) {
-      sw_time[i] = millis();
+    if (sw != sw_last[i]) {
+      sw_last[i] = sw;
+      sw_changed[i] = millis();
     }
-    if (rose & mask) {
-      unsigned long held = millis() - sw_time[i];
-      if (held >= LONG_MS) {
-        sw_long |= (1 << i);
-      } else if (held >= BOUNCE_MS) {
-        sw_event |= (1 << i);
+    if (sw != sw_stable[i] && millis() - sw_changed[i] >= DEBOUNCE_MS) {
+      sw_stable[i] = sw;
+      if (sw == LOW) { // 눌림
+        sw_down[i] = millis();
+      } else if (millis() - sw_down[i] >= LONG_MS) { // 뗌
+        longs |= (1 << i);
+      } else {
+        shorts |= (1 << i);
       }
     }
   }
 }
 
 // =============================================================
-//  6. 서보 2개 : Timer1 CTC 20ms                   (10차시)
+//  6. 서보 2개 : Servo 라이브러리                    (10차시)
 // =============================================================
-// COMPA (0ms)  : 서보1 (A0) HIGH
-// COMPB 1번째  : 서보1 LOW, 서보2 (D4) HIGH, OCR1B 를 서보2 끝 시각으로 옮김
-// COMPB 2번째  : 서보2 LOW
-const unsigned int PULSE_MIN = 500;  //   0도 (us)
-const unsigned int PULSE_MAX = 2400; // 180도 (us)
+// 움직일 때만 신호를 내고 (attach), 0.6초 동안 안 바뀌면 끊는다 (detach).
+// NeoPixel 전송 · DHT22 읽기는 인터럽트를 잠깐 꺼서 서보 펄스를 흔드므로
+// 서보가 신호를 받는 동안에는 이 둘을 쉰다 (servo_busy).
+unsigned long servo_moved = 0;
 
-volatile unsigned int pulse_ticks[2] = {PULSE_MIN * 2, PULSE_MIN * 2}; // 1us = 2칸
-volatile byte servo_turn = 0; // 지금 펄스를 내는 서보 (2 = 둘 다 끝)
-volatile bool pulse_done = false;
-volatile unsigned long pulse_end = 0;
-
-ISR(TIMER1_COMPA_vect) {
-  PORTC |= (1 << PORTC0);
-  servo_turn = 0;
-  OCR1B = pulse_ticks[0];
-}
-
-ISR(TIMER1_COMPB_vect) {
-  if (servo_turn == 0) {
-    PORTC &= ~(1 << PORTC0);
-    PORTD |= (1 << PORTD4);
-    OCR1B = pulse_ticks[0] + pulse_ticks[1];
-    servo_turn = 1;
-  } else if (servo_turn == 1) {
-    PORTD &= ~(1 << PORTD4);
-    servo_turn = 2;
-    pulse_done = true;
-    pulse_end = millis();
+void servo_move(Servo &s, int pin, int angle) {
+  if (!s.attached()) {
+    s.attach(pin, 500, 2400); // 0도 = 500us, 180도 = 2400us (10차시)
   }
+  s.write(angle);
+  servo_moved = millis();
 }
 
-void servo_begin() {
-  DDRC |= (1 << DDC0);
-  DDRD |= (1 << DDD4);
-
-  noInterrupts();
-  TCCR1A = 0;
-  TCCR1B = (1 << WGM12) | (1 << CS11); // CTC, 8분주
-  TCNT1 = 0;
-  OCR1A = 39999; // 20ms
-  OCR1B = pulse_ticks[0];
-  TIFR1 = (1 << OCF1A) | (1 << OCF1B);
-  TIMSK1 = (1 << OCIE1A) | (1 << OCIE1B);
-  interrupts();
+bool servo_busy() {
+  return servo_cds.attached() || servo_arm.attached();
 }
 
-void servo_write(byte n, int angle) { // n : 0 = 서보1 (조도센서), 1 = 서보2 (팔)
-  unsigned int us = PULSE_MIN + (long)angle * (PULSE_MAX - PULSE_MIN) / 180;
-  noInterrupts(); // 2바이트 값
-  pulse_ticks[n] = us * 2;
-  interrupts();
-}
-
-// NeoPixel 전송 · DHT22 읽기는 인터럽트를 잠깐 끈다.
-// 서보 펄스가 끝나고 8ms 안에만 하면 다음 펄스와 겹치지 않는다.
-bool quiet_time() {
-  noInterrupts();
-  bool ok = pulse_done && (millis() - pulse_end < 8);
-  interrupts();
-  return ok;
-}
-
-void quiet_used() {
-  pulse_done = false;
+void servo_rest() {
+  if (servo_busy() && millis() - servo_moved > 600) {
+    servo_cds.detach();
+    servo_arm.detach();
+  }
 }
 
 // =============================================================
-//  7. Timer2 : 모터 PWM + 부저                   (6 · 11차시)
+//  7. 부저 : tone()                                (6차시)
 // =============================================================
-// Fast PWM, 8분주 -> 16MHz / (8 x 256) = 7812.5Hz
-// 부저 : 오버플로마다 세어서 half 번째에 A2 를 뒤집는다 -> 7812.5 / (2 x half) Hz
-volatile byte note_half = 0; // 0 = 소리 없음
-volatile byte note_count = 0;
-volatile unsigned int note_left = 0; // 남은 오버플로 수 (소리 길이)
+unsigned long sound_end = 0;
 
-ISR(TIMER2_OVF_vect) {
-  if (note_half == 0) {
-    return;
-  }
-  if (++note_count >= note_half) {
-    note_count = 0;
-    PORTC ^= (1 << PORTC2);
-  }
-  if (--note_left == 0) {
-    note_half = 0;
-    PORTC &= ~(1 << PORTC2);
-  }
+void play(unsigned int freq, unsigned int ms) {
+  tone(BUZZER_PIN, freq, ms); // ms 뒤 저절로 꺼진다
+  sound_end = millis() + ms;
 }
 
-void timer2_init() {
-  DDRD |= (1 << DDD3);                  // PWMA
-  DDRC |= (1 << DDC2);                  // 부저
-  TCCR2A = (1 << WGM21) | (1 << WGM20); // Fast PWM
-  TCCR2B = (1 << CS21);                 // 8분주
-  TIMSK2 = (1 << TOIE2);                // 오버플로 인터럽트
-}
-
-void set_duty(byte duty) { // 0 ~ 255
-  if (duty == 0) {          // Fast PWM 은 0 이어도 잠깐 켜지므로 핀을 떼어 낸다
-    TCCR2A &= ~(1 << COM2B1);
-    PORTD &= ~(1 << PORTD3);
-  } else {
-    OCR2B = duty;
-    TCCR2A |= (1 << COM2B1);
-  }
-}
-
-// half : 3 = 1302Hz, 4 = 977Hz, 5 = 781Hz, 6 = 651Hz, 7 = 558Hz, 8 = 488Hz, 16 = 244Hz
-void play(byte half, unsigned int ms) {
-  noInterrupts();
-  note_left = (unsigned long)ms * 7812 / 1000;
-  note_count = 0;
-  note_half = half;
-  interrupts();
+bool sound_playing() {
+  return millis() < sound_end;
 }
 
 // =============================================================
@@ -316,7 +246,7 @@ void set_mode(byte m) {
     set_target(copied);
   }
   last_slot = 0;
-  play(4, 60);
+  play(880, 60);
 }
 
 void save_slot() {
@@ -327,11 +257,11 @@ void save_slot() {
   if (slot_used < 4) {
     slot_used++;
   }
-  play(3, 80);
+  play(1047, 80);
 }
 
 void lamp_update(bool on) { // 20ms 마다 링 그리기
-  if (millis() - last_frame < 20 || !quiet_time()) {
+  if (millis() - last_frame < 20 || servo_busy()) {
     return;
   }
   last_frame = millis();
@@ -358,7 +288,6 @@ void lamp_update(bool on) { // 20ms 마다 링 그리기
                                      shown[2] * level / 255, shown[3] * level / 255));
   }
   ring.show();
-  quiet_used();
 }
 
 // LED : 평소엔 채도만큼 밝게, 경보면 깜빡임
@@ -367,7 +296,7 @@ void led_update(bool on, bool alarm) {
   if (alarm) {
     level = ((millis() / 250) % 2) ? 255 : 0;
   }
-  analogWrite(LED_PIN, 255 - level); // Active Low, Timer0 PWM (D5 = OC0B)
+  analogWrite(LED_PIN, 255 - level); // Active Low
 }
 
 // =============================================================
@@ -379,13 +308,11 @@ bool recal_need = false;
 unsigned long last_dht = 0;
 
 void dht_update() {
-  // 읽는 5ms 동안 인터럽트가 꺼진다 -> 서보 펄스 직후, 부저가 쉴 때, 5초에 한 번
-  if (millis() - last_dht < 5000 || note_half != 0 || !quiet_time()) {
+  // 읽는 5ms 동안 인터럽트가 꺼진다 -> 서보 · 부저가 쉴 때, 5초에 한 번
+  if (millis() - last_dht < 5000 || servo_busy() || sound_playing()) {
     return;
   }
   last_dht = millis();
-  dht.read(true);
-  quiet_used();
 
   float t = dht.readTemperature();
   float h = dht.readHumidity();
@@ -407,7 +334,7 @@ void dht_update() {
   if (!recal_need && fabs(t - start_temp) >= RECAL_DELTA_C) {
     recal_need = true;
     send_event(EVT_RECAL_NEED);
-    play(6, 300);
+    play(330, 300);
   }
 }
 
@@ -428,17 +355,16 @@ void ring_fill(byte r, byte g, byte b, byte w) {
   for (int i = 0; i < RING_COUNT; i++) {
     ring.setPixelColor(i, ring.Color(r, g, b, w));
   }
-  unsigned long t = millis();
-  while (!quiet_time() && millis() - t < 25) { // 서보 펄스가 끝날 때까지
-  }
   ring.show();
-  quiet_used();
 }
 
 // 끔 -> R -> 끔 -> G -> 끔 -> B -> 끔.  각 색 값에서 앞뒤 "끔" 의 평균(주변광)을 뺀다
 void measure(int out[3]) {
-  int off[4];
+  while (servo_busy()) { // 서보가 자리를 잡고 신호를 끊을 때까지
+    servo_rest();
+  }
 
+  int off[4];
   ring_fill(0, 0, 0, 0);
   delay(SETTLE_MS);
   off[0] = read_cds();
@@ -508,7 +434,7 @@ void copy_color() {
   normalize(raw, n);
   if (!to_color(n, rgbw, hue)) {
     send_error(ERR_NO_OBJECT);
-    play(16, 400);
+    play(220, 400);
     return;
   }
 
@@ -529,8 +455,8 @@ void copy_color() {
 
   mode = MODE_COPY;
   set_target(copied);
-  const byte notes[] = {8, 7, 6, 5, 4, 3}; // 빨강 -> 보라 로 갈수록 높은 음
-  play(hue < 0 ? 3 : notes[hue * 6 / 360], 150);
+  const unsigned int notes[] = {523, 587, 659, 698, 784, 880}; // 도 레 미 파 솔 라 : 빨강 -> 보라
+  play(hue < 0 ? 1047 : notes[hue * 6 / 360], 150);
 }
 
 // ── 보정 : 잰 값을 PC 로 보내 "3. 보정 기준값" 에 옮겨 적는다 ──
@@ -551,7 +477,7 @@ void cal_black() { // 원뿔 통을 씌우고 받침대를 비운 채로
   cal_step = 1;
   send_cal(0, black_ref);
   send_event(EVT_CAL_BLACK);
-  play(4, 100);
+  play(880, 100);
 }
 
 void cal_white() { // 받침대에 흰 종이를 올리고
@@ -563,7 +489,7 @@ void cal_white() { // 받침대에 흰 종이를 올리고
   for (byte c = 0; c < 3; c++) {
     if (w[c] - black_ref[c] < 20) { // 흰색과 검정이 거의 같다
       send_event(EVT_CAL_FAIL);
-      play(16, 400);
+      play(220, 400);
       return;
     }
   }
@@ -573,7 +499,7 @@ void cal_white() { // 받침대에 흰 종이를 올리고
   cal_new = true;
   recal_need = false;
   send_event(EVT_CAL_OK);
-  play(3, 150);
+  play(1047, 150);
 }
 
 // =============================================================
@@ -590,16 +516,16 @@ unsigned long last_arm = 0;
 void prepare() {
   stage = STAGE_READY;
   cal_step = 0;
-  servo_write(0, CDS_DOWN); // 조도센서 내림
+  servo_move(servo_cds, SERVO_CDS_PIN, CDS_DOWN); // 조도센서 내림
   send_event(EVT_READY);
-  play(5, 120);
+  play(784, 120);
 }
 
 void finish() {
   stage = STAGE_NORMAL;
-  servo_write(0, CDS_UP); // 조도센서를 링 높이로
+  servo_move(servo_cds, SERVO_CDS_PIN, CDS_UP); // 조도센서를 링 높이로
   send_event(EVT_NORMAL);
-  play(7, 120);
+  play(523, 120);
 }
 
 void arm_update() { // 20ms 마다 2도씩 목표로 (갑자기 튀지 않게)
@@ -612,12 +538,15 @@ void arm_update() { // 20ms 마다 2도씩 목표로 (갑자기 튀지 않게)
   if (stage == STAGE_READY) {
     goal = ARM_MEASURE;
   }
+  if (arm_angle == goal) {
+    return;
+  }
   if (arm_angle < goal) {
     arm_angle = min(arm_angle + 2, goal);
-  } else if (arm_angle > goal) {
+  } else {
     arm_angle = max(arm_angle - 2, goal);
   }
-  servo_write(1, arm_angle);
+  servo_move(servo_arm, SERVO_ARM_PIN, arm_angle);
 }
 
 // =============================================================
@@ -635,7 +564,7 @@ int read_distance() {
   delayMicroseconds(10);
   digitalWrite(TRIG_PIN, LOW);
 
-  // pulseInLong 은 micros() 로 재서 인터럽트가 많아도 정확하다
+  // pulseInLong 은 micros() 로 재서 인터럽트가 끼어들어도 정확하다
   unsigned long t = pulseInLong(ECHO_PIN, HIGH, 150 * 58UL); // 150cm 까지
   return (t == 0) ? 999 : t / 58;
 }
@@ -666,7 +595,7 @@ void sonar_update() {
   if (distance < HAND_STOP_CM) {
     if (!hand_stop) {
       send_event(EVT_HAND_STOP);
-      play(16, 200);
+      play(220, 200);
     }
     hand_stop = true;
     clear_since = 0;
@@ -706,19 +635,19 @@ void relay_write(bool on) {
 void motor_forward(byte duty) {
   digitalWrite(AIN2_PIN, LOW);
   digitalWrite(AIN1_PIN, HIGH);
-  set_duty(duty);
+  analogWrite(PWMA_PIN, duty);
 }
 
 void motor_stop() { // AIN1 L, AIN2 L : 관성으로 멈춤
   digitalWrite(AIN1_PIN, LOW);
   digitalWrite(AIN2_PIN, LOW);
-  set_duty(255);
+  analogWrite(PWMA_PIN, 255);
 }
 
 void motor_brake() { // AIN1 H, AIN2 H : 빨리 멈춤
   digitalWrite(AIN1_PIN, HIGH);
   digitalWrite(AIN2_PIN, HIGH);
-  set_duty(255);
+  analogWrite(PWMA_PIN, 255);
 }
 
 // PC 가 정한 속도, 없으면 가변저항 (5% 미만은 끔, 그 위는 90 ~ 255)
@@ -752,7 +681,7 @@ void motor_update() {
     }
   } else if (motor_state == MOTOR_RUN) {
     if (want) {
-      set_duty(duty);
+      analogWrite(PWMA_PIN, duty);
     } else {
       if (hand_stop) {
         motor_brake(); // 손 -> 빨리
@@ -996,11 +925,8 @@ void run_command() {
 //  15. 스위치 처리, setup / loop
 // =============================================================
 void handle_switches() {
-  noInterrupts(); // 깃발을 읽고 지우는 사이에 ISR 이 끼어들지 않게
-  byte s = sw_event, l = sw_long;
-  sw_event = 0;
-  sw_long = 0;
-  interrupts();
+  byte s, l;
+  read_switches(s, l);
 
   if (s & 0x01) { // SW1 짧게 : 평소면 준비, 준비면 측정
     send_event(EVT_SW1);
@@ -1025,7 +951,7 @@ void handle_switches() {
   if (l & 0x04) { // SW3 길게 : 보정 (검정 -> 흰색 차례로)
     if (stage != STAGE_READY) {
       send_error(ERR_STAGE);
-      play(16, 200);
+      play(220, 200);
     } else if (cal_step == 0) {
       cal_black();
     } else {
@@ -1041,16 +967,14 @@ void setup() {
   pinMode(RELAY_PIN, OUTPUT);
   pinMode(AIN1_PIN, OUTPUT);
   pinMode(AIN2_PIN, OUTPUT);
+  pinMode(PWMA_PIN, OUTPUT);
   digitalWrite(LED_PIN, HIGH); // Active Low : 꺼짐
   pinMode(LED_PIN, OUTPUT);
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
-
-  pinMode(10, INPUT_PULLUP); // SW1 ~ SW3 : 핀 변화 인터럽트 (2차시)
-  pinMode(11, INPUT_PULLUP);
-  pinMode(12, INPUT_PULLUP);
-  PCICR |= (1 << PCIE0);
-  PCMSK0 |= (1 << PCINT2) | (1 << PCINT3) | (1 << PCINT4);
+  for (int i = 0; i < 3; i++) {
+    pinMode(SW_PIN[i], INPUT_PULLUP);
+  }
 
   for (byte c = 0; c < 3; c++) { // 보정 기준값
     black_ref[c] = BLACK_REF[c];
@@ -1059,10 +983,8 @@ void setup() {
 
   ring.begin();
   dht.begin();
-  timer2_init();
-  servo_write(0, CDS_UP); // 각도를 먼저 정하고 펄스 시작 (10차시)
-  servo_write(1, arm_angle);
-  servo_begin();
+  servo_move(servo_cds, SERVO_CDS_PIN, CDS_UP);
+  servo_move(servo_arm, SERVO_ARM_PIN, arm_angle);
 
   set_target(copied);
 }
@@ -1083,6 +1005,7 @@ void loop() {
   // 2. 출력
   motor_update();
   arm_update();
+  servo_rest();
   lamp_update(person);
   led_update(person, overheat || hand_stop || recal_need);
 
