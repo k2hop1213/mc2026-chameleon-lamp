@@ -3,7 +3,6 @@
 
   9600bps 8N1
   | STX(0x02) | CMD | LEN | DATA x LEN | SUM | ETX(0x03) |      SUM = CMD + LEN + DATA 의 하위 8비트
-  보내기도 형식이 같다 (5차시 프로토콜 연습과 같은 형식).  여러 바이트 숫자는 상위 바이트 먼저.
   PC 프로그램(pc/protocol.js)도 같은 번호를 쓴다.
 */
 
