@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>카멜레온 무드등 제어판</title>
 <style>
-  :root { --bg:#f5f5f2; --card:#fff; --ink:#222; --sub:#666; --line:#ddd; --ok:#1a7f37; --bad:#c62828; --acc:#2f6fdb; }
+  :root { --bg:#f5f5f2; --card:#fff; --ink:#222; --sub:#666; --line:#ddd; --acc:#2f6fdb; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font-family:"Malgun Gothic",system-ui,sans-serif; font-size:14px; }
   header { padding:12px 16px; background:#263238; color:#fff; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
@@ -28,7 +28,7 @@
   #log .tx { color:#8ab4f8; } #log .rx { color:#a5d6a7; } #log .err { color:#ff8a80; } #log .info { color:#ffe082; }
   #history { display:flex; flex-wrap:wrap; gap:6px; }
   #history div { width:36px; height:36px; border-radius:6px; border:1px solid var(--line); }
-  #conn { font-size:13px; }
+  #calCode { background:#f3f3f3; padding:6px; border-radius:6px; font-size:12px; white-space:pre-wrap; }
   .wide { grid-column: 1 / -1; }
   input[type=number] { width:64px; }
 </style>
@@ -43,58 +43,47 @@
 
 <main>
   <section class="card">
-    <h2>상태 (STATUS, 1초마다)</h2>
+    <h2>상태 (1초마다)</h2>
     <div class="row">
-      <div id="lampSwatch" class="swatch" title="지금 무드등 목표 색"></div>
+      <div id="lampSwatch" class="swatch" title="지금 무드등 색"></div>
       <div id="flags"></div>
     </div>
     <table>
-      <tr><td>단계</td><td id="sPhase">-</td></tr>
+      <tr><td>단계</td><td id="sStage">-</td></tr>
       <tr><td>팔 각도</td><td id="sArm">-</td></tr>
       <tr><td>온도 / 습도</td><td id="sTemp">-</td></tr>
       <tr><td>초음파 거리</td><td id="sDist">-</td></tr>
-      <tr><td>모드</td><td id="sMode">-</td></tr>
-      <tr><td>진열대 듀티</td><td id="sDuty">-</td></tr>
+      <tr><td>진열대 속도</td><td id="sDuty">-</td></tr>
       <tr><td>무드등 RGBW / 밝기</td><td id="sTarget">-</td></tr>
       <tr><td>마지막 수신</td><td id="sAge">-</td></tr>
     </table>
   </section>
 
   <section class="card">
-    <h2>색 측정 · 보정</h2>
+    <h2>측정 · 보정</h2>
     <div class="row">
-      <button data-need id="btnPrepare">① 측정 준비</button>
-      <button data-need class="primary" id="btnMeasure">② 색 측정</button>
-      <button data-need id="btnFinish">③ 복귀</button>
+      <button data-need id="btnPrepare">① 측정 준비 (SW1)</button>
+      <button data-need class="primary" id="btnMeasure">② 측정 (SW2)</button>
+      <button data-need id="btnFinish">③ 복귀 (SW1)</button>
     </div>
     <div class="row">
       <button data-need id="btnBlack">검정 보정 (빈 받침대)</button>
       <button data-need id="btnWhite">흰색 보정 (흰 종이)</button>
-    </div>
-    <div class="row">
-      <button data-need id="btnSave">지금 색 저장</button>
       <button data-need id="btnPing">PING</button>
     </div>
     <div id="guide" style="color:var(--sub);margin:4px 0 8px">-</div>
-    <h2 style="margin-top:10px">보정 값 → <code>src/lamp/main.cpp</code> 의 "3. 보정 기준값" 에 옮겨 적기</h2>
-    <pre id="calCode" style="background:#f3f3f3;padding:6px;border-radius:6px;font-size:12px;white-space:pre-wrap">아직 보정하지 않음 (코드에 적힌 값을 쓰는 중)</pre>
     <table>
       <tr><td>원시값 R / G / B</td><td id="rRaw">-</td></tr>
-      <tr><td>보정값 R / G / B</td><td id="rNorm">-</td></tr>
-      <tr><td>색상각</td><td id="rHue">-</td></tr>
       <tr><td>무드등 RGBW</td><td id="rRgbw">-</td></tr>
     </table>
     <h2 style="margin-top:10px">측정 기록</h2>
     <div id="history"></div>
+    <h2 style="margin-top:10px">보정 값 → <code>src/lamp/main.cpp</code> "3. 보정 기준값" 에 옮겨 적기</h2>
+    <pre id="calCode">아직 보정하지 않음 (코드에 적힌 값을 쓰는 중)</pre>
   </section>
 
   <section class="card">
-    <h2>무드등 제어</h2>
-    <div class="row">모드
-      <button data-need data-mode="0">복사</button>
-      <button data-need data-mode="1">돌려 보기</button>
-      <button data-need data-mode="2">숨쉬기</button>
-    </div>
+    <h2>무드등</h2>
     <div class="row">색 <input type="color" id="pick" value="#ff8800">
       W <input type="number" id="pickW" min="0" max="255" value="0">
       <button data-need id="btnColor">보내기</button>
@@ -102,20 +91,7 @@
     <div class="row">밝기 <input type="range" id="bright" min="10" max="255" value="200">
       <span id="brightV">200</span> <button data-need id="btnBright">보내기</button>
     </div>
-    <h2 style="margin-top:10px">팔 각도 (서보 2)</h2>
-    <div class="row">
-      <label><input type="checkbox" id="armAuto" checked> 손 따라가기</label>
-      <input type="range" id="armAngle" min="100" max="150" value="130" disabled>
-      <span id="armV">130</span>° <button data-need id="btnArm">보내기</button>
-    </div>
-    <h2 style="margin-top:10px">진열대</h2>
-    <div class="row">
-      <label><input type="checkbox" id="turnEn" checked> 회전 켜기</label>
-      <label><input type="checkbox" id="turnPot" checked> 가변저항 따름</label>
-    </div>
-    <div class="row">고정 듀티 <input type="number" id="turnDuty" min="90" max="255" value="150">
-      (90 ~ 255) <button data-need id="btnTurn">보내기</button>
-    </div>
+    <p style="color:var(--sub)">진열대 속도는 가변저항, 팔은 초음파 앞 손 거리(10 ~ 35cm)로 움직인다.</p>
   </section>
 
   <section class="card wide">
@@ -128,7 +104,7 @@
       <button data-need id="tBadCmd">없는 명령</button>
       <button data-need id="tBadLen">LEN 틀림</button>
       <button data-need id="tBadVal">값 범위 밖</button>
-      <button data-need id="tState">준비 전 측정</button>
+      <button data-need id="tStage">준비 전 측정</button>
       <button data-need id="tCut">잘린 패킷</button>
     </div>
     <div id="log"></div>
@@ -138,6 +114,7 @@
 <script src="protocol.js"></script>
 <script>
 const P = window.Proto;
+const C = P.CMD;
 const $ = (id) => document.getElementById(id);
 let port = null, writer = null, reader = null, lastRx = 0;
 
@@ -152,9 +129,8 @@ function log(cls, text) {
   el.scrollTop = el.scrollHeight;
 }
 
-// ── 보내기 + 응답 기다리기 (시간 초과면 2번까지 다시) ──────
-let waiting = null; // { cmd, resolve, timer, tries, bytes }
-const REPLY_MS = 500;
+// ── 보내기 + 응답 기다리기 (500ms 안에 답이 없으면 2번까지 다시) ──
+let waiting = null; // { cmd, bytes, note, tries, timer }
 
 function rawSend(bytes, note) {
   if (!writer) return;
@@ -165,8 +141,7 @@ function rawSend(bytes, note) {
 function sendCmd(cmd, data, note) {
   if (!writer) { log('err', '보드가 연결되지 않았습니다'); return; }
   if (waiting) { log('err', '앞 명령의 응답을 기다리는 중입니다'); return; }
-  const bytes = P.build(cmd, data || []);
-  waiting = { cmd, tries: 0, bytes, note };
+  waiting = { cmd, bytes: P.build(cmd, data || []), note, tries: 0 };
   attempt();
 }
 
@@ -178,21 +153,23 @@ function attempt() {
     if (waiting !== w) return;
     if (w.tries < 3) attempt();
     else { log('err', `응답 없음 : ${w.note} (3번 시도)`); waiting = null; }
-  }, REPLY_MS);
+  }, 500);
 }
 
-function replyArrived(cmd) { // ACK, ERROR, STATUS(요청한 경우) 가 오면 기다림 끝
+function replyArrived(cmd) { // ACK 나 ERROR 가 오면 기다림 끝
   if (!waiting) return;
-  const ok = cmd === (waiting.cmd | P.ACK_FLAG) || cmd === P.RSP.ERROR ||
-             (waiting.cmd === P.CMD.GET_STATUS && cmd === P.RSP.STATUS);
-  if (ok) { clearTimeout(waiting.timer); waiting = null; }
+  if (cmd === (waiting.cmd | P.ACK_FLAG) || cmd === P.RSP.ERROR) {
+    clearTimeout(waiting.timer);
+    waiting = null;
+  }
 }
 
 // ── 받은 패킷 처리 ──────────────────────────────────
 function onPacket(cmd, d) {
   lastRx = Date.now();
-  const show = cmd !== P.RSP.STATUS || $('showStatus').checked;
-  if (show) log('rx', 'RX ' + P.hex(P.build(cmd, d)) + '   ' + describe(cmd, d));
+  if (cmd !== P.RSP.STATUS || $('showStatus').checked) {
+    log('rx', 'RX ' + P.hex(P.build(cmd, d)) + '   ' + describe(cmd, d));
+  }
   replyArrived(cmd);
   if (cmd === P.RSP.STATUS && d.length === P.STATUS_LEN) showStatus(P.decodeStatus(d));
   if (cmd === P.RSP.RESULT && d.length === P.RESULT_LEN) showResult(P.decodeResult(d));
@@ -200,8 +177,8 @@ function onPacket(cmd, d) {
 }
 
 function describe(cmd, d) {
-  if (cmd & P.ACK_FLAG && cmd !== P.RSP.ERROR) return 'ACK ' + nameOf(cmd & 0x7F);
   if (cmd === P.RSP.ERROR) return 'ERROR ' + d[0] + ' : ' + (P.ERR_TEXT[d[0]] || '?');
+  if (cmd & P.ACK_FLAG) return 'ACK ' + nameOf(cmd & 0x7F);
   if (cmd === P.RSP.EVENT) return 'EVENT ' + d[0] + ' : ' + (P.EVT_TEXT[d[0]] || '?');
   if (cmd === P.RSP.RESULT) return 'RESULT';
   if (cmd === P.RSP.CAL) return 'CAL ' + (d[0] ? '흰색' : '검정');
@@ -209,56 +186,50 @@ function describe(cmd, d) {
   return '?';
 }
 function nameOf(c) {
-  for (const k in P.CMD) if (P.CMD[k] === c) return k;
+  for (const k in C) if (C[k] === c) return k;
   return '0x' + c.toString(16);
 }
 
 function rgbwCss(c) { // W 는 흰색을 더한 것으로 화면에 근사
-  const w = c[3];
-  const f = (v) => Math.min(255, v + w);
+  const f = (v) => Math.min(255, v + c[3]);
   return `rgb(${f(c[0])},${f(c[1])},${f(c[2])})`;
 }
 
 function showStatus(s) {
-  $('sPhase').textContent = s.ready ? '측정 준비 (원뿔 통 · 슬리브 장착)' : '평소 (무드등)';
-  $('sArm').textContent = s.arm + '° ' + (s.ready ? '(측정 각도)' : s.armFixed ? '(PC 고정)' : '(손 따라가기)');
-  $('guide').textContent = !s.ready
-    ? '① 측정 준비를 누르면 진열대가 멈추고 팔이 내려옵니다.'
-    : (s.flags & P.FLAG.RECAL) || s.nextWhite
-      ? (s.nextWhite ? '받침대에 흰 종이를 올리고 "흰색 보정"' : '원뿔 통 · 슬리브를 끼우고 받침대를 비운 채 "검정 보정"')
-      : '물건을 받침대에 올리고 ② 색 측정. 끝나면 통 · 슬리브를 빼고 ③ 복귀.';
+  $('sStage').textContent = s.ready ? '측정 준비 (원뿔 통 · 슬리브 장착)' : '평소 (무드등)';
+  $('sArm').textContent = s.arm + '° ' + (s.ready ? '(측정 각도)' : '(손 따라가기)');
   $('sTemp').textContent = (s.temp === null ? '읽기 실패' : s.temp.toFixed(1) + ' ℃') + ' / ' +
                            (s.humi === null ? '-' : s.humi + ' %');
   $('sDist').textContent = s.cm === null ? '150cm 밖' : s.cm + ' cm';
-  $('sMode').textContent = P.MODE_TEXT[s.mode] || s.mode;
-  $('sDuty').textContent = s.duty + ' / 255';
+  $('sDuty').textContent = s.duty ? s.duty + ' / 255' : '멈춤';
   $('sTarget').textContent = Array.from(s.target).join(', ') + '  /  ' + s.bright;
   $('lampSwatch').style.background = rgbwCss(s.target);
+  $('guide').textContent = s.ready
+    ? '물건을 받침대에 올리고 ② 측정. 처음이면 먼저 검정 · 흰색 보정. 끝나면 통 · 슬리브를 빼고 ③ 복귀.'
+    : '① 측정 준비를 누르면 진열대가 멈추고 팔 · 조도센서가 내려옵니다.';
   const F = P.FLAG, f = s.flags;
   const pill = (on, t, warn) => `<span class="pill ${on ? (warn ? 'warn' : 'on') : ''}">${t}</span>`;
-  $('flags').innerHTML = pill(f & F.PERSON, '사람') + pill(f & F.HAND, '손 정지', 1) +
-    pill(f & F.OVERHEAT, '과열', 1) + pill(f & F.CAL_NEW, '새 보정값 (코드에 옮겨 적기)', 1) + pill(f & F.RELAY, '릴레이') +
-    pill(f & F.MOTOR, '회전 중') + pill(f & F.TURN_EN, '회전 켜기') + pill(f & F.RECAL, '재보정 필요', 1);
-}
-
-const calText = { 0: null, 1: null };
-function showCal(c) {
-  const name = c.kind ? 'WHITE_REF' : 'BLACK_REF';
-  calText[c.kind] = `const int ${name}[3] = {${c.rgb.join(', ')}};`;
-  $('calCode').textContent = [calText[0], calText[1]].filter(Boolean).join(String.fromCharCode(10)) +
-    String.fromCharCode(10) + '// 온도 ' + ($('sTemp').textContent || '-') + ' 에서 잼';
+  $('flags').innerHTML = pill(f & F.RELAY, '진열대 회전') + pill(f & F.HAND, '손 정지', 1) +
+    pill(f & F.OVERHEAT, '과열', 1) + pill(f & F.CAL_NEW, '새 보정값 (코드에 옮겨 적기)', 1);
 }
 
 function showResult(r) {
   $('rRaw').textContent = r.raw.join(' / ');
-  $('rNorm').textContent = r.norm.map((v) => v.toFixed(2)).join(' / ');
-  $('rHue').textContent = r.hue === null ? '무채색 (흰 조명)' : r.hue + '°';
   $('rRgbw').textContent = Array.from(r.rgbw).join(', ');
   const box = document.createElement('div');
   box.style.background = rgbwCss(r.rgbw);
-  box.title = `RGBW ${Array.from(r.rgbw).join(',')}  hue ${r.hue ?? '-'}`;
+  box.title = 'RGBW ' + Array.from(r.rgbw).join(',');
   $('history').prepend(box);
   while ($('history').childNodes.length > 24) $('history').lastChild.remove();
+}
+
+const calText = {};
+function showCal(c) {
+  const name = c.kind ? 'WHITE_REF' : 'BLACK_REF';
+  calText[c.kind] = `const int ${name}[3] = {${c.rgb.join(', ')}};`;
+  const lines = [calText[0], calText[1]].filter(Boolean);
+  lines.push('// 온도 ' + $('sTemp').textContent + ' 에서 잼');
+  $('calCode').textContent = lines.join(String.fromCharCode(10));
 }
 
 const parser = new P.Parser(onPacket, (e) => log('err', 'RX 오류 : ' + e));
@@ -323,68 +294,40 @@ setInterval(() => {
   if (!writer) return;
   const age = (Date.now() - lastRx) / 1000;
   $('sAge').textContent = lastRx ? age.toFixed(1) + ' 초 전' : '-';
-  // 측정 · 보정은 약 7초 동안 보드가 상태를 못 보내므로 10초를 기준으로
+  // 측정 · 보정은 약 7초 동안 상태를 못 보내므로 10초를 기준으로
   $('conn').textContent = lastRx && age > 10 ? '연결됨 (응답 없음!)' : '연결됨';
 }, 500);
 
 // ── 버튼 ─────────────────────────────────────────
-const C = P.CMD;
 $('btnConnect').onclick = connect;
 $('btnDisconnect').onclick = disconnect;
 $('btnPrepare').onclick = () => sendCmd(C.PREPARE, [], '측정 준비');
 $('btnMeasure').onclick = () => sendCmd(C.MEASURE, [], '측정 (약 7초)');
 $('btnFinish').onclick = () => sendCmd(C.FINISH, [], '복귀 (통 · 슬리브를 뺐는지 확인)');
-$('btnBlack').onclick = () => sendCmd(C.CAL_BLACK, [], '검정 보정 (빈 받침대)');
-$('btnWhite').onclick = () => sendCmd(C.CAL_WHITE, [], '흰색 보정 (흰 종이)');
-$('armAuto').onchange = () => ($('armAngle').disabled = $('armAuto').checked);
-$('armAngle').oninput = () => ($('armV').textContent = $('armAngle').value);
-$('btnArm').onclick = () => {
-  const a = $('armAuto').checked ? 0 : +$('armAngle').value;
-  if (a && (a < P.ARM_LOW || a > P.ARM_HIGH)) { log('err', `팔 각도는 ${P.ARM_LOW} ~ ${P.ARM_HIGH}`); return; }
-  sendCmd(C.SET_ARM, [a], a ? '팔 ' + a + '° 고정' : '팔 손 따라가기');
-};
-$('btnSave').onclick = () => sendCmd(C.SAVE_SLOT, [], '색 저장');
+$('btnBlack').onclick = () => sendCmd(C.CALIBRATE, [0], '검정 보정 (빈 받침대)');
+$('btnWhite').onclick = () => sendCmd(C.CALIBRATE, [1], '흰색 보정 (흰 종이)');
 $('btnPing').onclick = () => sendCmd(C.PING, [], 'PING');
-document.querySelectorAll('[data-mode]').forEach((b) => {
-  b.onclick = () => sendCmd(C.SET_MODE, [+b.dataset.mode], '모드 ' + P.MODE_TEXT[b.dataset.mode]);
-});
-
-function intIn(id, lo, hi, name) { // 입력 검사 : 틀리면 보내지 않는다
-  const v = Number($(id).value);
-  if (!Number.isInteger(v) || v < lo || v > hi) {
-    log('err', `${name} 는 ${lo} ~ ${hi} 정수여야 합니다 (입력 ${$(id).value})`);
-    return null;
-  }
-  return v;
-}
 
 $('btnColor').onclick = () => {
+  const w = Number($('pickW').value);
+  if (!Number.isInteger(w) || w < 0 || w > 255) { // 입력 검사 : 틀리면 보내지 않는다
+    log('err', 'W 는 0 ~ 255 정수여야 합니다 (입력 ' + $('pickW').value + ')');
+    return;
+  }
   const h = $('pick').value;
-  const w = intIn('pickW', 0, 255, 'W');
-  if (w === null) return;
   const rgb = [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16));
   sendCmd(C.SET_COLOR, [...rgb, w], '색 ' + h + ' W' + w);
 };
 $('bright').oninput = () => ($('brightV').textContent = $('bright').value);
 $('btnBright').onclick = () => sendCmd(C.SET_BRIGHT, [+$('bright').value], '밝기 ' + $('bright').value);
-$('turnPot').onchange = () => ($('turnDuty').disabled = $('turnPot').checked);
-$('turnDuty').disabled = true;
-$('btnTurn').onclick = () => {
-  let duty = 0;
-  if (!$('turnPot').checked) {
-    duty = intIn('turnDuty', 90, 255, '듀티');
-    if (duty === null) return;
-  }
-  sendCmd(C.SET_TURN, [$('turnEn').checked ? 1 : 0, duty], '진열대 ' + ($('turnEn').checked ? '켜기' : '끄기') + ' 듀티 ' + (duty || '가변저항'));
-};
 
 // 오류 시험 : 일부러 틀린 패킷을 보내 보드가 ERROR 로 답하는지 본다
-$('tBadSum').onclick = () => { const b = P.build(C.SET_MODE, [1]); b[4] ^= 0x55; rawSend(b, '체크섬 틀림 → ERROR 3 기대'); };
+$('tBadSum').onclick = () => { const b = P.build(C.CALIBRATE, [0]); b[4] ^= 0x55; rawSend(b, '체크섬 틀림 → ERROR 3 기대'); };
 $('tBadCmd').onclick = () => rawSend(P.build(0x7E), '없는 명령 → ERROR 5 기대');
-$('tBadLen').onclick = () => rawSend(P.build(C.SET_MODE, [1, 2]), 'LEN 틀림 → ERROR 6 기대');
-$('tBadVal').onclick = () => rawSend(P.build(C.SET_MODE, [9]), '값 범위 밖 → ERROR 7 기대');
-$('tState').onclick = () => rawSend(P.build(C.MEASURE), '평소 단계에서 측정 → ERROR 9 기대 (준비 상태면 그냥 측정됨)');
-$('tCut').onclick = () => rawSend(Uint8Array.from([P.STX, C.SET_MODE]), '잘린 패킷 → ERROR 4 기대');
+$('tBadLen').onclick = () => rawSend(P.build(C.SET_BRIGHT, [100, 1]), 'LEN 틀림 → ERROR 6 기대');
+$('tBadVal').onclick = () => rawSend(P.build(C.SET_BRIGHT, [3]), '밝기 3 (10 미만) → ERROR 7 기대');
+$('tStage').onclick = () => rawSend(P.build(C.MEASURE), '평소 단계에서 측정 → ERROR 9 기대');
+$('tCut').onclick = () => rawSend(Uint8Array.from([P.STX, C.SET_BRIGHT]), '잘린 패킷 → ERROR 4 기대');
 $('btnClear').onclick = () => ($('log').innerHTML = '');
 
 setConnected(false);

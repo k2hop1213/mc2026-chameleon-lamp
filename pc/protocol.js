@@ -7,28 +7,24 @@
   const P = {
     STX: 0x02, ETX: 0x03, MAX_DATA: 16, TIMEOUT_MS: 100,
 
-    CMD: { PING: 0x10, GET_STATUS: 0x11, MEASURE: 0x12, PREPARE: 0x13, SET_MODE: 0x14,
-           SET_COLOR: 0x15, SAVE_SLOT: 0x16, SET_TURN: 0x17, SET_BRIGHT: 0x18, FINISH: 0x19,
-           CAL_BLACK: 0x1A, CAL_WHITE: 0x1B, SET_ARM: 0x1C },
-    ARM_LOW: 100, ARM_HIGH: 150, // 펌웨어 ARM_LOW, ARM_HIGH 와 같게
+    CMD: { PING: 0x10, PREPARE: 0x11, FINISH: 0x12, MEASURE: 0x13, CALIBRATE: 0x14,
+           SET_COLOR: 0x15, SET_BRIGHT: 0x16 },
     ACK_FLAG: 0x80,
     RSP: { STATUS: 0x40, RESULT: 0x41, EVENT: 0x42, CAL: 0x43, ERROR: 0xFF },
-    STATUS_LEN: 16, RESULT_LEN: 15, CAL_LEN: 7,
+    STATUS_LEN: 14, RESULT_LEN: 10, CAL_LEN: 7,
 
-    FLAG: { PERSON: 0x01, HAND: 0x02, OVERHEAT: 0x04, CAL_NEW: 0x08, RELAY: 0x10, MOTOR: 0x20, TURN_EN: 0x40, RECAL: 0x80 },
+    FLAG: { HAND: 0x01, OVERHEAT: 0x02, RELAY: 0x04, CAL_NEW: 0x08 },
 
     ERR_TEXT: {
       1: 'LEN 이 너무 큼', 2: '끝 바이트가 ETX 아님', 3: '체크섬 틀림', 4: '패킷 도중 시간 초과',
-      5: '없는 명령', 6: '명령에 맞지 않는 LEN', 7: '값 범위 밖', 8: '물체 없음 / 너무 어두움', 9: '지금 단계에서 할 수 없음 (측정 준비 먼저)',
+      5: '없는 명령', 6: '명령에 맞지 않는 LEN', 7: '값 범위 밖', 8: '물체 없음 / 너무 어두움',
+      9: '지금 단계에서 할 수 없음 (측정 준비 먼저)',
     },
     EVT_TEXT: {
-      1: 'SW1 눌림', 2: 'SW2 눌림 → 모드 변경', 3: 'SW3 눌림 → 색 저장',
-      4: '흰색 보정 완료 (보정 끝)', 5: '흰색 보정 실패 (흰색 · 검정 차이 작음)', 6: '손 감지 → 진열대 안전 정지',
-      7: '안전 정지 해제', 8: '사람 없음 → 꺼짐', 9: '사람 감지 → 켜짐', 10: '과열 → 밝기 절반',
-      11: '온도 3℃ 넘게 바뀜 → 다시 보정 필요', 12: '측정 준비 완료 → 원뿔 통 · 슬리브를 끼우세요',
-      13: '평소로 돌아감', 14: '검정 보정 완료 → 흰 종이를 올리고 흰색 보정',
+      1: 'SW1 눌림', 2: 'SW2 눌림', 3: 'SW3 눌림', 4: '측정 준비 완료 → 원뿔 통 · 슬리브를 끼우세요',
+      5: '평소로 돌아감', 6: '보정 성공', 7: '보정 실패 (흰색이 검정과 거의 같음)',
+      8: '손 감지 → 진열대 정지', 9: '진열대 정지 풀림', 10: '과열 → 밝기 절반',
     },
-    MODE_TEXT: ['복사', '돌려 보기', '숨쉬기'],
   };
 
   // 패킷 만들기
@@ -95,30 +91,22 @@
       humi: d[2] === 255 ? null : d[2],
       cm: cm === 0xFFFF ? null : cm,
       flags: d[5],
-      mode: d[6],
-      duty: d[7],
-      target: d.slice(8, 12),
-      bright: d[12],
-      ready: (d[13] & 1) === 1,
-      nextWhite: (d[13] & 2) === 2,
-      arm: d[14],
-      armFixed: d[15],
+      ready: d[6] === 1,
+      arm: d[7],
+      duty: d[8],
+      bright: d[9],
+      target: d.slice(10, 14),
     };
+  };
+
+  // 측정 결과 : 원시값 R G B, 무드등 색 R G B W
+  P.decodeResult = function (d) {
+    return { raw: [u16(d, 0), u16(d, 2), u16(d, 4)], rgbw: d.slice(6, 10) };
   };
 
   // 보정 값 : kind 0 검정 / 1 흰색, R G B
   P.decodeCal = function (d) {
     return { kind: d[0], rgb: [u16(d, 1), u16(d, 3), u16(d, 5)] };
-  };
-
-  P.decodeResult = function (d) {
-    const hue = u16(d, 9);
-    return {
-      raw: [u16(d, 0), u16(d, 2), u16(d, 4)],
-      norm: [d[6] / 255, d[7] / 255, d[8] / 255],
-      hue: hue === 0xFFFF ? null : hue,
-      rgbw: d.slice(11, 15),
-    };
   };
 
   P.hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
