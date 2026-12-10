@@ -2,7 +2,7 @@
 <!-- 기말 프로젝트 카멜레온 무드등 v2 배선도. 5차시 배선도 기반, 수업 부품 전부 -->
 <rect width="1760" height="900" fill="#ffffff"/>
 <text x="50" y="32" font-size="20" font-weight="bold" fill="#111">카멜레온 무드등 배선도 (브레드보드)</text>
-<text x="50" y="54" font-size="13" fill="#555">같은 이름표(D6, D9, 5V, GND, 어댑터+ …)끼리 선으로 잇는다.  LED 는 D5 하나만 남기고 나머지 LED 선은 뺀다.  서보는 2개 (A0 조도센서 높이, D4 팔 각도).</text>
+<text x="50" y="54" font-size="13" fill="#555">같은 이름표(D6, D9, 5V, GND, 어댑터+ …)끼리 선으로 잇는다.  LED 는 D5 하나만 꽂는다.  서보는 2개 (A0 조도센서 높이, D4 팔 각도).</text>
 <rect x="50" y="80" width="960" height="292.5" rx="8" fill="#f1f0ea" stroke="#c8c6bc" stroke-width="1.5"/>
 <rect x="54" y="216.5" width="952" height="12.0" fill="#dcdad1"/>
 <line x1="59" y1="86" x2="1001" y2="86" stroke="#1e5bd8" stroke-width="1.6"/>
@@ -1047,58 +1047,6 @@
 <text x="395.0" y="550.5" font-size="10" fill="#fff" text-anchor="middle" font-family="Arial,sans-serif">DIGITAL (PWM ~)</text>
 <text x="357.5" y="727.5" font-size="10" fill="#fff" text-anchor="middle" font-family="Arial,sans-serif">POWER</text>
 <text x="477.5" y="727.5" font-size="10" fill="#fff" text-anchor="middle" font-family="Arial,sans-serif">ANALOG IN</text>
-<line x1="275" y1="260" x2="275" y2="335" stroke="#9e9e9e" stroke-width="2.2"/>
-<g transform="translate(275.0,297.5) rotate(90)">
-<rect x="-17.0" y="-5.5" width="34" height="11" rx="5" fill="#e3c99a" stroke="#8d6e4a" stroke-width="1"/>
-<rect x="-11.0" y="-5.5" width="3" height="11" fill="#d32f2f"/>
-<rect x="-5.0" y="-5.5" width="3" height="11" fill="#d32f2f"/>
-<rect x="1.0" y="-5.5" width="3" height="11" fill="#6d4c41"/>
-<rect x="9.0" y="-5.5" width="3" height="11" fill="#c9a227"/>
-</g>
-<line x1="275" y1="245" x2="279.5" y2="233" stroke="#a8a8a8" stroke-width="2.4" stroke-linecap="round"/>
-<line x1="290" y1="245" x2="285.5" y2="233" stroke="#a8a8a8" stroke-width="2.4" stroke-linecap="round"/>
-<circle cx="282.5" cy="233" r="9.5" fill="#e53935" stroke="#8e1b1b" stroke-width="1.2"/>
-<path d="M289.0,226 L289.0,240" stroke="#8e1b1b" stroke-width="1.6"/>
-<circle cx="279.5" cy="230" r="3" fill="#fff" fill-opacity=".55"/>
-<line x1="305" y1="260" x2="305" y2="335" stroke="#9e9e9e" stroke-width="2.2"/>
-<g transform="translate(305.0,297.5) rotate(90)">
-<rect x="-17.0" y="-5.5" width="34" height="11" rx="5" fill="#e3c99a" stroke="#8d6e4a" stroke-width="1"/>
-<rect x="-11.0" y="-5.5" width="3" height="11" fill="#d32f2f"/>
-<rect x="-5.0" y="-5.5" width="3" height="11" fill="#d32f2f"/>
-<rect x="1.0" y="-5.5" width="3" height="11" fill="#6d4c41"/>
-<rect x="9.0" y="-5.5" width="3" height="11" fill="#c9a227"/>
-</g>
-<line x1="305" y1="245" x2="309.5" y2="233" stroke="#a8a8a8" stroke-width="2.4" stroke-linecap="round"/>
-<line x1="320" y1="245" x2="315.5" y2="233" stroke="#a8a8a8" stroke-width="2.4" stroke-linecap="round"/>
-<circle cx="312.5" cy="233" r="9.5" fill="#e53935" stroke="#8e1b1b" stroke-width="1.2"/>
-<path d="M319.0,226 L319.0,240" stroke="#8e1b1b" stroke-width="1.6"/>
-<circle cx="309.5" cy="230" r="3" fill="#fff" fill-opacity=".55"/>
-<line x1="335" y1="260" x2="335" y2="335" stroke="#9e9e9e" stroke-width="2.2"/>
-<g transform="translate(335.0,297.5) rotate(90)">
-<rect x="-17.0" y="-5.5" width="34" height="11" rx="5" fill="#e3c99a" stroke="#8d6e4a" stroke-width="1"/>
-<rect x="-11.0" y="-5.5" width="3" height="11" fill="#d32f2f"/>
-<rect x="-5.0" y="-5.5" width="3" height="11" fill="#d32f2f"/>
-<rect x="1.0" y="-5.5" width="3" height="11" fill="#6d4c41"/>
-<rect x="9.0" y="-5.5" width="3" height="11" fill="#c9a227"/>
-</g>
-<line x1="335" y1="245" x2="339.5" y2="233" stroke="#a8a8a8" stroke-width="2.4" stroke-linecap="round"/>
-<line x1="350" y1="245" x2="345.5" y2="233" stroke="#a8a8a8" stroke-width="2.4" stroke-linecap="round"/>
-<circle cx="342.5" cy="233" r="9.5" fill="#e53935" stroke="#8e1b1b" stroke-width="1.2"/>
-<path d="M349.0,226 L349.0,240" stroke="#8e1b1b" stroke-width="1.6"/>
-<circle cx="339.5" cy="230" r="3" fill="#fff" fill-opacity=".55"/>
-<line x1="365" y1="260" x2="365" y2="335" stroke="#9e9e9e" stroke-width="2.2"/>
-<g transform="translate(365.0,297.5) rotate(90)">
-<rect x="-17.0" y="-5.5" width="34" height="11" rx="5" fill="#e3c99a" stroke="#8d6e4a" stroke-width="1"/>
-<rect x="-11.0" y="-5.5" width="3" height="11" fill="#d32f2f"/>
-<rect x="-5.0" y="-5.5" width="3" height="11" fill="#d32f2f"/>
-<rect x="1.0" y="-5.5" width="3" height="11" fill="#6d4c41"/>
-<rect x="9.0" y="-5.5" width="3" height="11" fill="#c9a227"/>
-</g>
-<line x1="365" y1="245" x2="369.5" y2="233" stroke="#a8a8a8" stroke-width="2.4" stroke-linecap="round"/>
-<line x1="380" y1="245" x2="375.5" y2="233" stroke="#a8a8a8" stroke-width="2.4" stroke-linecap="round"/>
-<circle cx="372.5" cy="233" r="9.5" fill="#e53935" stroke="#8e1b1b" stroke-width="1.2"/>
-<path d="M379.0,226 L379.0,240" stroke="#8e1b1b" stroke-width="1.6"/>
-<circle cx="369.5" cy="230" r="3" fill="#fff" fill-opacity=".55"/>
 <line x1="395" y1="260" x2="395" y2="335" stroke="#9e9e9e" stroke-width="2.2"/>
 <g transform="translate(395.0,297.5) rotate(90)">
 <rect x="-17.0" y="-5.5" width="34" height="11" rx="5" fill="#e3c99a" stroke="#8d6e4a" stroke-width="1"/>
@@ -1112,45 +1060,6 @@
 <circle cx="402.5" cy="233" r="9.5" fill="#e53935" stroke="#8e1b1b" stroke-width="1.2"/>
 <path d="M409.0,226 L409.0,240" stroke="#8e1b1b" stroke-width="1.6"/>
 <circle cx="399.5" cy="230" r="3" fill="#fff" fill-opacity=".55"/>
-<line x1="425" y1="260" x2="425" y2="335" stroke="#9e9e9e" stroke-width="2.2"/>
-<g transform="translate(425.0,297.5) rotate(90)">
-<rect x="-17.0" y="-5.5" width="34" height="11" rx="5" fill="#e3c99a" stroke="#8d6e4a" stroke-width="1"/>
-<rect x="-11.0" y="-5.5" width="3" height="11" fill="#d32f2f"/>
-<rect x="-5.0" y="-5.5" width="3" height="11" fill="#d32f2f"/>
-<rect x="1.0" y="-5.5" width="3" height="11" fill="#6d4c41"/>
-<rect x="9.0" y="-5.5" width="3" height="11" fill="#c9a227"/>
-</g>
-<line x1="425" y1="245" x2="429.5" y2="233" stroke="#a8a8a8" stroke-width="2.4" stroke-linecap="round"/>
-<line x1="440" y1="245" x2="435.5" y2="233" stroke="#a8a8a8" stroke-width="2.4" stroke-linecap="round"/>
-<circle cx="432.5" cy="233" r="9.5" fill="#e53935" stroke="#8e1b1b" stroke-width="1.2"/>
-<path d="M439.0,226 L439.0,240" stroke="#8e1b1b" stroke-width="1.6"/>
-<circle cx="429.5" cy="230" r="3" fill="#fff" fill-opacity=".55"/>
-<line x1="455" y1="260" x2="455" y2="335" stroke="#9e9e9e" stroke-width="2.2"/>
-<g transform="translate(455.0,297.5) rotate(90)">
-<rect x="-17.0" y="-5.5" width="34" height="11" rx="5" fill="#e3c99a" stroke="#8d6e4a" stroke-width="1"/>
-<rect x="-11.0" y="-5.5" width="3" height="11" fill="#d32f2f"/>
-<rect x="-5.0" y="-5.5" width="3" height="11" fill="#d32f2f"/>
-<rect x="1.0" y="-5.5" width="3" height="11" fill="#6d4c41"/>
-<rect x="9.0" y="-5.5" width="3" height="11" fill="#c9a227"/>
-</g>
-<line x1="455" y1="245" x2="459.5" y2="233" stroke="#a8a8a8" stroke-width="2.4" stroke-linecap="round"/>
-<line x1="470" y1="245" x2="465.5" y2="233" stroke="#a8a8a8" stroke-width="2.4" stroke-linecap="round"/>
-<circle cx="462.5" cy="233" r="9.5" fill="#e53935" stroke="#8e1b1b" stroke-width="1.2"/>
-<path d="M469.0,226 L469.0,240" stroke="#8e1b1b" stroke-width="1.6"/>
-<circle cx="459.5" cy="230" r="3" fill="#fff" fill-opacity=".55"/>
-<line x1="485" y1="260" x2="485" y2="335" stroke="#9e9e9e" stroke-width="2.2"/>
-<g transform="translate(485.0,297.5) rotate(90)">
-<rect x="-17.0" y="-5.5" width="34" height="11" rx="5" fill="#e3c99a" stroke="#8d6e4a" stroke-width="1"/>
-<rect x="-11.0" y="-5.5" width="3" height="11" fill="#d32f2f"/>
-<rect x="-5.0" y="-5.5" width="3" height="11" fill="#d32f2f"/>
-<rect x="1.0" y="-5.5" width="3" height="11" fill="#6d4c41"/>
-<rect x="9.0" y="-5.5" width="3" height="11" fill="#c9a227"/>
-</g>
-<line x1="485" y1="245" x2="489.5" y2="233" stroke="#a8a8a8" stroke-width="2.4" stroke-linecap="round"/>
-<line x1="500" y1="245" x2="495.5" y2="233" stroke="#a8a8a8" stroke-width="2.4" stroke-linecap="round"/>
-<circle cx="492.5" cy="233" r="9.5" fill="#e53935" stroke="#8e1b1b" stroke-width="1.2"/>
-<path d="M499.0,226 L499.0,240" stroke="#8e1b1b" stroke-width="1.6"/>
-<circle cx="489.5" cy="230" r="3" fill="#fff" fill-opacity=".55"/>
 <line x1="95" y1="200" x2="95" y2="222.5" stroke="#a8a8a8" stroke-width="2.4" stroke-linecap="round"/>
 <line x1="95" y1="245" x2="95" y2="222.5" stroke="#a8a8a8" stroke-width="2.4" stroke-linecap="round"/>
 <line x1="125" y1="200" x2="125" y2="222.5" stroke="#a8a8a8" stroke-width="2.4" stroke-linecap="round"/>
@@ -1293,7 +1202,7 @@
 <text x="185" y="157.0" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#111">스위치 3개</text>
 <text x="185" y="173.5" font-size="12.5" font-weight="normal" text-anchor="middle" fill="#111">D12 · D11 · D10</text>
 <rect x="286.6" y="141.5" width="216.8" height="39.0" rx="5" fill="#fffdf2" fill-opacity=".95" stroke="#555" stroke-width=".8"/>
-<text x="395" y="157.0" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#111">LED 8개 + 220Ω (빨-빨-갈)</text>
+<text x="395" y="157.0" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#111">LED 1개 + 220Ω (빨-빨-갈)</text>
 <text x="395" y="173.5" font-size="12.5" font-weight="normal" text-anchor="middle" fill="#111">긴 다리(+) = 저항 쪽(왼쪽)</text>
 <rect x="709.6" y="141.5" width="60.8" height="39.0" rx="5" fill="#fffdf2" fill-opacity=".95" stroke="#555" stroke-width=".8"/>
 <text x="740" y="157.0" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#111">10kΩ</text>
@@ -1302,13 +1211,6 @@
 <text x="897.5" y="157.0" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#111">10kΩ 가변저항</text>
 <text x="897.5" y="173.5" font-size="12.5" font-weight="normal" text-anchor="middle" fill="#111">가운데 다리 = A1</text>
 <text x="402" y="262" font-size="9" font-weight="bold" fill="#c62828" text-anchor="middle">채도</text>
-<text x="283" y="262" font-size="8.5" fill="#999" text-anchor="middle">선 뺌</text>
-<text x="312" y="262" font-size="8.5" fill="#999" text-anchor="middle">선 뺌</text>
-<text x="342" y="262" font-size="8.5" fill="#999" text-anchor="middle">선 뺌</text>
-<text x="372" y="262" font-size="8.5" fill="#999" text-anchor="middle">선 뺌</text>
-<text x="432" y="262" font-size="8.5" fill="#999" text-anchor="middle">선 뺌</text>
-<text x="462" y="262" font-size="8.5" fill="#999" text-anchor="middle">선 뺌</text>
-<text x="492" y="262" font-size="8.5" fill="#999" text-anchor="middle">선 뺌</text>
 <line x1="590" y1="200" x2="590" y2="214" stroke="#a8a8a8" stroke-width="2.4"/><line x1="590" y1="245" x2="590" y2="231" stroke="#a8a8a8" stroke-width="2.4"/>
 <circle cx="590" cy="222.5" r="17" fill="#1c1c1c" stroke="#000"/><circle cx="590" cy="222.5" r="4" fill="#555"/>
 <text x="604" y="214" font-size="10" font-weight="bold" fill="#fff">+</text>
