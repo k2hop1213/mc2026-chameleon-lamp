@@ -69,11 +69,11 @@ const float EMPTY_TOTAL = 0.15; // 세 값 합이 이보다 작으면 물체 없
 
 const int CDS_UP = 20;      // 서보1 : 조도센서가 링 면 높이
 const int CDS_DOWN = 160;   // 서보1 : 링 면 8mm 아래
-// 서보2 (팔) : 각도가 작을수록 머리가 올라간다.  0 ~ 90 밖으로는 절대 보내지 않는다
+// 서보2 (팔) : 각도가 작을수록 머리가 올라간다 (선 자세).  측정 각도 65 보다 더 내려가지 않는다
 const int ARM_MIN = 0;      // 서보2 : 움직일 수 있는 범위 (수동 · 자동 모두)
-const int ARM_MAX = 90;
-const int ARM_MEASURE = 90; // 서보2 : 측정 각도 (원뿔 통이 맞물림)
-const int ARM_LOW = 80;     // 서보2 : 손이 10cm 일 때 (임시, 기구에 맞춰)
+const int ARM_MAX = 65;     //         = 측정 각도.  이보다 크면 너무 내려간다
+const int ARM_MEASURE = 65; // 서보2 : 측정 각도 (내려와서 빛을 막음)
+const int ARM_LOW = 60;     // 서보2 : 손이 10cm 일 때 (임시, 기구에 맞춰)
 const int ARM_HIGH = 30;    // 서보2 : 손이 35cm 일 때 (임시, 기구에 맞춰)
 
 const int HAND_STOP_CM = 10;  // 이보다 가까우면 진열대 정지
@@ -852,7 +852,7 @@ void setup() {
   ring.begin();
   dht.begin();
   servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
-  arm_move(arm_angle); // 0 ~ 90 으로 잘라서
+  arm_move(arm_angle); // ARM_MIN ~ ARM_MAX 로 잘라서
   set_lamp(target);
 }
 
