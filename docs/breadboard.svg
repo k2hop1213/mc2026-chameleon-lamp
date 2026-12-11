@@ -1110,12 +1110,6 @@
 <circle cx="245" cy="140" r="1.6" fill="#bbb"/>
 <circle cx="245" cy="95" r="4.2" fill="#222222" stroke="#000" stroke-width="1.2"/>
 <circle cx="245" cy="95" r="1.6" fill="#bbb"/>
-<path d="M620.0,305.0 L620.0,335.0" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M620.0,305.0 L620.0,335.0" fill="none" stroke="#e53935" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="620" cy="305" r="4.2" fill="#e53935" stroke="#000" stroke-width="1.2"/>
-<circle cx="620" cy="305" r="1.6" fill="#bbb"/>
-<circle cx="620" cy="335" r="4.2" fill="#e53935" stroke="#000" stroke-width="1.2"/>
-<circle cx="620" cy="335" r="1.6" fill="#bbb"/>
 <path d="M680.0,140.0 L680.0,95.0" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M680.0,140.0 L680.0,95.0" fill="none" stroke="#222222" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="680" cy="140" r="4.2" fill="#222222" stroke="#000" stroke-width="1.2"/>
