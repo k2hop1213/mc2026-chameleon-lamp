@@ -3,7 +3,7 @@
 
   켤 때 : 팔이 측정 각도(65도)로 내려와 있다.
   손    : 초음파에 손을 댈 때마다 팔이 0도(끝까지 올림) <-> 65도(내림) 로 바뀐다.
-  평소 : 스탠드 무드등. 아래 진열대가 가변저항 속도로 돈다 (손이 10cm 안이면 멈춤).
+  평소 : 스탠드 무드등. 가변저항 = 무드등(링) 밝기.  아래 진열대는 정해진 속도로 돈다 (손이 10cm 안이면 멈춤).
   측정 : 팔이 65도가 아니면 65도로 내려 빛을 막고 색을 잰다.  끝나면 팔을 0도(끝까지)로 올린다.
 
   SW1 : 측정 -> 무드등을 그 색으로
@@ -78,6 +78,7 @@ const int ARM_MEASURE = 65; // 서보2 : 측정 각도 (내려와서 빛을 막�
 const int ARM_UP = 0;       // 서보2 : 끝까지 올라간 자세 (측정이 끝날 때, 손으로 올릴 때)
 const int ARM_SETTLE_MS = 500; // 팔이 내려온 뒤 흔들림이 멎을 때까지 더 기다림
 
+const int TABLE_DUTY = 150;   // 진열대 속도 (90 ~ 255, 90 보다 낮으면 출발 못 함)
 const int HAND_STOP_CM = 10;  // 손이 이보다 가까워지면 팔 0 <-> 65 바꾸기 + 진열대 정지
 const int HAND_CLEAR_CM = 15; // 이보다 멀어지면 다시 회전
 const float OVERHEAT_C = 40.0; // 이보다 뜨거우면 밝기 절반
@@ -175,7 +176,7 @@ void arm_move(int angle) {
 }
 
 // PC 수동 모드 : 켜지면 모터 3개 모두 PC 명령으로만 움직인다.
-// 초음파(팔 올림 · 내림, 손 정지)와 가변저항(진열대 속도)은 모터를 건드리지 않는다.
+// 초음파(팔 올림 · 내림, 손 정지)는 모터를 건드리지 않는다.  진열대는 PC 가 정한 속도로만.
 bool manual = false;
 byte table_cmd = 0; // 수동 진열대 속도 (0 = 멈춤)
 int cds_angle = CDS_UP;
@@ -213,7 +214,7 @@ void play(unsigned int freq, unsigned int ms) {
 //  8. 무드등 + LED                                   (7차시)
 // =============================================================
 byte target[4] = {0, 0, 0, 120}; // 무드등 색 R G B W
-byte bright = 200;               // 무드등 밝기 (PC 가 바꾼다)
+byte bright = 200;               // 무드등 밝기 (가변저항, PC 도 바꿀 수 있다)
 bool overheat = false;
 bool lamp_changed = true;        // 색이나 밝기가 바뀌어 링을 다시 켜야 함
 byte led_level = 0;              // LED 밝기 = 원색에 가까운 정도
@@ -228,6 +229,19 @@ void set_lamp(const byte c[4]) {
   byte mn = min(c[0], min(c[1], c[2]));
   led_level = (mx == 0) ? 0 : (long)(mx - mn) * 255 / mx;
   lamp_changed = true;
+}
+
+// 가변저항 -> 무드등 밝기 0 ~ 255.  값이 8 넘게 바뀔 때만 따른다
+// (ADC 잡음으로 링을 계속 다시 켜지 않게, PC 로 정한 밝기는 가변저항을 돌리기 전까지 유지)
+int last_pot = -100;
+
+void pot_update() {
+  int adc = analogRead(POT_PIN);
+  if (abs(adc - last_pot) > 8) {
+    last_pot = adc;
+    bright = map(adc, 0, 1023, 0, 255);
+    lamp_changed = true;
+  }
 }
 
 // 바뀌었을 때만 링을 다시 켠다 (서보가 움직이는 동안은 기다림)
@@ -412,17 +426,14 @@ void turntable_off() {
 }
 
 void turntable_update() {
-  // 가변저항 -> 속도.  출발할 수 있는 최소 듀티가 90 이라 90 ~ 255 로 (11차시)
+  // 평소 : 정해진 속도 TABLE_DUTY 로 늘 돈다.  PC 수동 : PC 가 정한 속도 (0 = 멈춤)
   bool on;
-  if (manual) { // PC 수동 : PC 가 정한 속도만 (0 = 멈춤), 가변저항 무시
+  if (manual) {
     duty = table_cmd;
     on = table_cmd > 0;
   } else {
-    int adc = analogRead(POT_PIN);
-    duty = map(adc, 0, 1023, 90, 255);
-    // 가변저항을 거의 끝까지 내리면 끔.  켜는 기준(70)과 끄는 기준(30)을 다르게 해서
-    // 경계에서 릴레이가 켜졌다 꺼졌다 하지 않게 한다
-    on = turning ? (adc >= 30) : (adc >= 70);
+    duty = TABLE_DUTY;
+    on = true;
   }
   // 손 정지는 자동일 때만 (수동이면 hand_stop 이 늘 false).  측정 중에는 pose_measure 가 멈춘다
   bool want = on && !hand_stop;
@@ -842,6 +853,7 @@ void loop() {
   dht_update();
 
   // 2. 출력
+  pot_update();
   turntable_update();
   servo_rest();
   lamp_update();

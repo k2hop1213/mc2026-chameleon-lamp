@@ -88,7 +88,7 @@
     <div class="row">밝기 <input type="range" id="bright" min="10" max="255" value="200">
       <span id="brightV">200</span> <button data-need id="btnBright">보내기</button>
     </div>
-    <p style="color:var(--sub)">평소엔 진열대 속도는 가변저항. 켤 때 팔은 내려와 있고, 초음파에 손을 댈 때마다 올림 (0도) ↔ 내림 (65도).
+    <p style="color:var(--sub)">가변저항 = 무드등 밝기 (돌리면 여기서 보낸 밝기 대신 가변저항 값). 진열대는 정해진 속도로 돈다. 켤 때 팔은 내려와 있고, 초음파에 손을 댈 때마다 올림 (0도) ↔ 내림 (65도).
       "모터 직접 조작" 에서 보내면 모터 3개 모두 PC 로만 움직인다 (수동 모드).</p>
   </section>
 
@@ -104,9 +104,9 @@
       <span id="tableV"></span> <button data-need class="primary" id="btnTable">돌리기</button>
       <button data-need id="btnTableStop">멈추기</button>
     </div>
-    <div class="row"><button data-need id="btnAuto">자동으로 (초음파 · 가변저항)</button></div>
-    <p style="color:var(--sub)">하나라도 보내면 수동 모드 : 모터 3개 모두 PC 로만 움직이고, 초음파(팔 올림 · 내림, 손 정지)와
-      가변저항은 무시한다. 진열대는 "돌리기" 전까지 멈춰 있다.
+    <div class="row"><button data-need id="btnAuto">자동으로 (초음파 · 기본 속도)</button></div>
+    <p style="color:var(--sub)">하나라도 보내면 수동 모드 : 모터 3개 모두 PC 로만 움직이고, 초음파(팔 올림 · 내림, 손 정지)은
+      무시한다. 진열대는 "돌리기" 전까지 멈춰 있다.
       "자동으로" 를 누르거나 측정 · 보정을 하면 풀린다.</p>
   </section>
 

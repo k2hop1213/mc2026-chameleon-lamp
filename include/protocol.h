@@ -20,11 +20,11 @@ const byte CMD_PING = 0x10;       // LEN 0                    -> ACK
 const byte CMD_MEASURE = 0x13;    // LEN 0  측정 (SW1)        -> ACK, RESULT (물체 없으면 ERROR 8)
 const byte CMD_CALIBRATE = 0x14;  // LEN 1  0 검정 (SW3) / 1 흰색 (SW2) -> ACK, CAL, EVENT 6 또는 7
 const byte CMD_SET_COLOR = 0x15;  // LEN 4  R G B W
-const byte CMD_SET_BRIGHT = 0x16; // LEN 1  무드등 밝기 10 ~ 255
+const byte CMD_SET_BRIGHT = 0x16; // LEN 1  무드등 밝기 10 ~ 255 (가변저항을 돌리면 가변저항 값으로)
 const byte CMD_SET_ARM = 0x17;    // LEN 1  팔 각도 (수동)          ARM_MIN ~ ARM_MAX
 const byte CMD_SET_CDS = 0x18;    // LEN 1  조도센서 높이 각도 (수동) CDS_DOWN ~ CDS_UP
 const byte CMD_SET_TABLE = 0x19;  // LEN 1  진열대 속도 (수동)  0 = 멈춤, 90 ~ 255
-const byte CMD_AUTO = 0x1A;       // LEN 0  수동을 풀고 자동으로 (초음파 · 가변저항)
+const byte CMD_AUTO = 0x1A;       // LEN 0  수동을 풀고 자동으로 (초음파, 진열대 기본 속도)
 
 // ── UNO -> PC 응답 ─────────────────────────────────
 const byte ACK_FLAG = 0x80;   // 성공 응답 = CMD | ACK_FLAG, LEN 0
