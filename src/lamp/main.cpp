@@ -404,7 +404,7 @@ int arm_angle = ARM_HIGH;
 // 팔 움직이기 : ARM_MIN ~ ARM_MAX 밖은 잘라낸다
 void arm_move(int angle) {
   arm_angle = constrain(angle, ARM_MIN, ARM_MAX);
-  arm_move(arm_angle);
+  servo_move(servo_arm, SERVO_ARM_PIN, arm_angle);
 }
 bool hand_stop = false;
 unsigned long last_sonar = 0;
@@ -852,7 +852,7 @@ void setup() {
   ring.begin();
   dht.begin();
   servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
-  servo_move(servo_arm, SERVO_ARM_PIN, arm_angle);
+  arm_move(arm_angle); // 0 ~ 90 으로 잘라서
   set_lamp(target);
 }
 
