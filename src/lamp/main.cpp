@@ -1,9 +1,10 @@
 /*
   기말 프로젝트 - 카멜레온 무드등
 
-  켤 때 : 팔이 측정 각도(65도)로 내려와 있다.  초음파에 손을 대면 팔이 끝까지 올라간다.
+  켤 때 : 팔이 측정 각도(65도)로 내려와 있다.
+  손    : 초음파에 손을 댈 때마다 팔이 0도(끝까지 올림) <-> 65도(내림) 로 바뀐다.
   평소 : 스탠드 무드등. 아래 진열대가 가변저항 속도로 돈다 (손이 10cm 안이면 멈춤).
-  측정 : 팔을 내려 빛을 막고 받침대 위 물건의 색을 잰 뒤, 팔을 끝까지 올린다.
+  측정 : 팔이 65도가 아니면 65도로 내려 빛을 막고 색을 잰다.  끝나도 팔은 그대로 둔다.
 
   SW1 : 측정 -> 무드등을 그 색으로
   SW2 : 흰 기준 측정 (흰 종이)
@@ -74,11 +75,10 @@ const int CDS_DOWN = 160;   // 서보1 : 링 면 8mm 아래
 const int ARM_MIN = 0;      // 서보2 : 움직일 수 있는 범위 (수동 · 자동 모두)
 const int ARM_MAX = 65;     //         = 측정 각도.  이보다 크면 너무 내려간다
 const int ARM_MEASURE = 65; // 서보2 : 측정 각도 (내려와서 빛을 막음).  켤 때도 이 각도
-const int ARM_UP = 0;       // 서보2 : 끝까지 올라간 자세 (손을 댈 때, 측정이 끝날 때)
+const int ARM_UP = 0;       // 서보2 : 끝까지 올라간 자세
 const int ARM_SETTLE_MS = 500; // 팔이 내려온 뒤 흔들림이 멎을 때까지 더 기다림
 
-const int ARM_UP_CM = 10;     // 초음파 앞 손이 이보다 가까우면 팔을 올린다
-const int HAND_STOP_CM = 10;  // 이보다 가까우면 진열대 정지
+const int HAND_STOP_CM = 10;  // 손이 이보다 가까워지면 팔 0 <-> 65 바꾸기 + 진열대 정지
 const int HAND_CLEAR_CM = 15; // 이보다 멀어지면 다시 회전
 const float OVERHEAT_C = 40.0; // 이보다 뜨거우면 밝기 절반
 
@@ -175,7 +175,7 @@ void arm_move(int angle) {
 }
 
 // PC 수동 모드 : 켜지면 모터 3개 모두 PC 명령으로만 움직인다.
-// 초음파(팔 올리기, 손 정지)와 가변저항(진열대 속도)은 모터를 건드리지 않는다.
+// 초음파(팔 올림 · 내림, 손 정지)와 가변저항(진열대 속도)은 모터를 건드리지 않는다.
 bool manual = false;
 byte table_cmd = 0; // 수동 진열대 속도 (0 = 멈춤)
 int cds_angle = CDS_UP;
@@ -318,7 +318,7 @@ bool to_color(const int raw[3], byte rgbw[4]) {
 }
 
 // =============================================================
-//  10. 초음파 : 손을 대면 팔 올리기 · 진열대 안전 정지   (9차시)
+//  10. 초음파 : 손을 대면 팔 올림 <-> 내림 · 진열대 정지 (9차시)
 // =============================================================
 int distance = 999; // 마지막 거리 cm (999 = 없음)
 bool hand_stop = false;
@@ -348,18 +348,19 @@ void sonar_update() {
     return;
   }
 
-  // 팔 : 손을 대면 끝까지 올린다 (손을 따라 움직이지는 않는다)
-  if (distance < ARM_UP_CM && arm_angle != ARM_UP) {
-    arm_move(ARM_UP);
-    send_event(EVT_ARM_UP);
-    play(SOUND_STEP, 120);
-  }
-
-  // 안전 정지 : 10cm 안이면 멈춤, 15cm 밖이면 풀림
+  // 손이 10cm 안으로 들어온 순간 : 진열대 정지 + 팔 0 <-> 65 바꾸기
+  // 15cm 밖으로 나갔다가 다시 들어와야 또 바뀐다 (손을 대고 있는 동안 계속 바뀌지 않게)
   if (!hand_stop && distance < HAND_STOP_CM) {
     hand_stop = true;
     send_event(EVT_HAND_STOP);
-    play(SOUND_FAIL, 200);
+    if (arm_angle == ARM_UP) {
+      arm_move(ARM_MEASURE);
+      send_event(EVT_ARM_DOWN);
+    } else {
+      arm_move(ARM_UP);
+      send_event(EVT_ARM_UP);
+    }
+    play(SOUND_STEP, 120);
   } else if (hand_stop && distance >= HAND_CLEAR_CM) {
     hand_stop = false;
     send_event(EVT_HAND_CLEAR);
@@ -436,30 +437,33 @@ void turntable_update() {
 }
 
 // =============================================================
-//  12. 측정 순서 : 팔 내림 -> 재기 -> 팔 끝까지 올림
+//  12. 측정 순서 : (팔이 65도가 아니면 내림) -> 재기
 // =============================================================
-// 빛을 막는 자세 : 진열대 멈춤, 팔 측정 각도, 조도센서 내림
+// 빛을 막는 자세 : 진열대 멈춤, 조도센서 내림, 팔이 65도가 아닐 때만 65도로
 void pose_measure() {
   manual_off(); // 측정 자세는 정해진 각도로
   if (turning) {
     turntable_off();
   }
-  arm_move(ARM_MEASURE);
+  bool arm_moved = (arm_angle != ARM_MEASURE);
+  if (arm_moved) {
+    arm_move(ARM_MEASURE);
+    send_event(EVT_ARM_DOWN);
+  }
   cds_angle = CDS_DOWN;
   servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
-  send_event(EVT_ARM_DOWN);
   while (servo_busy()) { // 서보가 자리를 잡을 때까지
     servo_rest();
   }
-  delay(ARM_SETTLE_MS); // 머리가 흔들림을 멈출 때까지
+  if (arm_moved) {
+    delay(ARM_SETTLE_MS); // 머리가 흔들림을 멈출 때까지
+  }
 }
 
-// 측정이 끝나면 팔을 끝까지 올리고 조도센서도 링 높이로
-void pose_up() {
-  arm_move(ARM_UP);
+// 측정이 끝나면 조도센서만 링 높이로 (팔은 그대로)
+void pose_end() {
   cds_angle = CDS_UP;
   servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
-  send_event(EVT_ARM_UP);
 }
 
 // 재서 무드등을 그 색으로.  PC 로 RESULT (물체가 없으면 ERROR 8)
@@ -469,7 +473,7 @@ void copy_color() {
 
   pose_measure();
   measure(raw);
-  pose_up();
+  pose_end();
 
   if (!to_color(raw, rgbw)) {
     send_error(ERR_NO_OBJECT);
@@ -496,7 +500,7 @@ void calibrate(byte kind) { // 0 : 빈 받침대 (검정), 1 : 흰 종이 (흰�
   int v[3];
   pose_measure();
   measure(v);
-  pose_up();
+  pose_end();
 
   byte d[CAL_LEN] = {kind};
   for (byte c = 0; c < 3; c++) {
@@ -680,7 +684,7 @@ void run_command() {
     }
     break;
 
-  case CMD_MEASURE: // 응답을 먼저 보내고 측정 (팔 내림 -> 재기 -> 팔 올림, 약 3초)
+  case CMD_MEASURE: // 응답을 먼저 보내고 측정 (팔이 65도가 아니면 내림 -> 재기, 약 3초)
     if (check(0)) {
       send_ack(command);
       copy_color();
@@ -760,7 +764,7 @@ void run_command() {
     table_cmd = data[0];
     break;
 
-  case CMD_AUTO: // 수동을 풀고 조도센서는 링 높이로 (팔은 그 자리, 손을 대면 올라간다)
+  case CMD_AUTO: // 수동을 풀고 조도센서는 링 높이로 (팔은 그 자리, 손을 대면 바뀐다)
     if (check(0)) {
       send_ack(command);
       manual_off();

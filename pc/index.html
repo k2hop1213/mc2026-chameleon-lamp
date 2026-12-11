@@ -68,7 +68,7 @@
       <button data-need id="btnPing">PING</button>
     </div>
     <div style="color:var(--sub);margin:4px 0 8px">처음이면 빈 받침대로 SW3, 흰 종이로 SW2 를 먼저 한다.
-      그다음 물건을 올리고 SW1. 재는 동안 팔이 내려와 빛을 막고, 끝나면 끝까지 올라간다.</div>
+      그다음 물건을 올리고 SW1. 팔이 65도가 아니면 먼저 내려와 빛을 막는다. 끝나도 팔은 그대로.</div>
     <table>
       <tr><td>원시값 R / G / B</td><td id="rRaw">-</td></tr>
       <tr><td>무드등 RGBW</td><td id="rRgbw">-</td></tr>
@@ -88,7 +88,7 @@
     <div class="row">밝기 <input type="range" id="bright" min="10" max="255" value="200">
       <span id="brightV">200</span> <button data-need id="btnBright">보내기</button>
     </div>
-    <p style="color:var(--sub)">평소엔 진열대 속도는 가변저항. 켤 때 팔은 내려와 있고, 초음파에 손을 대면 끝까지 올라간다.
+    <p style="color:var(--sub)">평소엔 진열대 속도는 가변저항. 켤 때 팔은 내려와 있고, 초음파에 손을 댈 때마다 올림 (0도) ↔ 내림 (65도).
       "모터 직접 조작" 에서 보내면 모터 3개 모두 PC 로만 움직인다 (수동 모드).</p>
   </section>
 
@@ -105,7 +105,7 @@
       <button data-need id="btnTableStop">멈추기</button>
     </div>
     <div class="row"><button data-need id="btnAuto">자동으로 (초음파 · 가변저항)</button></div>
-    <p style="color:var(--sub)">하나라도 보내면 수동 모드 : 모터 3개 모두 PC 로만 움직이고, 초음파(팔 올리기 · 손 정지)와
+    <p style="color:var(--sub)">하나라도 보내면 수동 모드 : 모터 3개 모두 PC 로만 움직이고, 초음파(팔 올림 · 내림, 손 정지)와
       가변저항은 무시한다. 진열대는 "돌리기" 전까지 멈춰 있다.
       "자동으로" 를 누르거나 측정 · 보정을 하면 풀린다.</p>
   </section>
