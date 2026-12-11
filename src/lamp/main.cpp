@@ -1,15 +1,16 @@
 /*
   기말 프로젝트 - 카멜레온 무드등
 
-  평소 : 스탠드 무드등. 팔은 초음파 앞 손 거리를 따라 움직이고, 아래 진열대가 돈다.
-  측정 : 원뿔 차광통을 씌우고 받침대 위 물건의 색을 재서, 무드등을 그 색으로 켠다.
+  켤 때 : 팔이 측정 각도(65도)로 내려와 있다.  초음파에 손을 대면 팔이 끝까지 올라간다.
+  평소 : 스탠드 무드등. 아래 진열대가 가변저항 속도로 돈다 (손이 10cm 안이면 멈춤).
+  측정 : 팔을 내려 빛을 막고 받침대 위 물건의 색을 잰 뒤, 팔을 끝까지 올린다.
 
-  SW1 : 측정 준비 <-> 복귀  (준비 : 진열대 멈춤, 팔 측정 각도, 조도센서 8mm 내림)
-  SW2 : 측정 (준비 단계에서, 원뿔 통 · 슬리브를 끼운 뒤)
-  SW3 : 보정 (준비 단계에서. 1번째 빈 받침대 = 검정, 2번째 흰 종이 = 흰색)
-        -> PC 에 나온 값을 아래 "3. 보정 기준값" 에 옮겨 적는다
+  SW1 : 측정 -> 무드등을 그 색으로
+  SW2 : 흰 기준 측정 (흰 종이)
+  SW3 : 빈 받침대 측정 (검정)          -> SW3, SW2 순서로 먼저 해 둔다
+        보정 값은 PC 에 나온 값을 아래 "3. 보정 기준값" 에 옮겨 적는다
   PC  : 위 버튼과 같은 일 + 모터 수동 모드 (팔 · 조도센서 서보, 진열대를 PC 로만 움직임).
-        "자동으로" 를 누르거나 측정 준비 · 복귀를 하면 다시 초음파 · 가변저항이 움직인다
+        "자동으로" 를 누르거나 측정을 하면 수동이 풀린다
 
   핀
     NeoPixel A4   조도센서 A3   가변저항 A1   부저 A2   서보1 A0   서보2 D4
@@ -20,8 +21,8 @@
   구역
      1 ~ 3  핀, 설정값, 보정 기준값
      4  UART 보내기          5  스위치            6  서보 2개
-     7  부저                 8  무드등 + LED      9  색 측정 · 보정
-    10  단계 (평소 / 준비)  11  초음파            12  진열대
+     7  부저                 8  무드등 + LED      9  색 재기 (링 + 조도센서)
+    10  초음파              11  진열대            12  측정 순서 (팔 내림 -> 재기 -> 팔 올림)
     13  온습도              14  UART 받기 + 명령  15  setup / loop
 */
 
@@ -69,13 +70,14 @@ const float EMPTY_TOTAL = 0.15; // 세 값 합이 이보다 작으면 물체 없
 
 const int CDS_UP = 20;      // 서보1 : 조도센서가 링 면 높이
 const int CDS_DOWN = 160;   // 서보1 : 링 면 8mm 아래
-// 서보2 (팔) : 각도가 작을수록 머리가 올라간다 (선 자세).  측정 각도 65 보다 더 내려가지 않는다
+// 서보2 (팔) : 각도가 작을수록 머리가 올라간다.  측정 각도 65 보다 더 내려가지 않는다
 const int ARM_MIN = 0;      // 서보2 : 움직일 수 있는 범위 (수동 · 자동 모두)
 const int ARM_MAX = 65;     //         = 측정 각도.  이보다 크면 너무 내려간다
-const int ARM_MEASURE = 65; // 서보2 : 측정 각도 (내려와서 빛을 막음)
-const int ARM_LOW = 60;     // 서보2 : 손이 10cm 일 때 (임시, 기구에 맞춰)
-const int ARM_HIGH = 30;    // 서보2 : 손이 35cm 일 때 (임시, 기구에 맞춰)
+const int ARM_MEASURE = 65; // 서보2 : 측정 각도 (내려와서 빛을 막음).  켤 때도 이 각도
+const int ARM_UP = 0;       // 서보2 : 끝까지 올라간 자세 (손을 댈 때, 측정이 끝날 때)
+const int ARM_SETTLE_MS = 500; // 팔이 내려온 뒤 흔들림이 멎을 때까지 더 기다림
 
+const int ARM_UP_CM = 10;     // 초음파 앞 손이 이보다 가까우면 팔을 올린다
 const int HAND_STOP_CM = 10;  // 이보다 가까우면 진열대 정지
 const int HAND_CLEAR_CM = 15; // 이보다 멀어지면 다시 회전
 const float OVERHEAT_C = 40.0; // 이보다 뜨거우면 밝기 절반
@@ -164,8 +166,16 @@ void servo_move(Servo &s, int pin, int angle) {
   servo_moved = millis();
 }
 
+// 팔 : 켤 때는 측정 각도로 내려와 있다.  ARM_MIN ~ ARM_MAX 밖은 잘라낸다
+int arm_angle = ARM_MEASURE;
+
+void arm_move(int angle) {
+  arm_angle = constrain(angle, ARM_MIN, ARM_MAX);
+  servo_move(servo_arm, SERVO_ARM_PIN, arm_angle);
+}
+
 // PC 수동 모드 : 켜지면 모터 3개 모두 PC 명령으로만 움직인다.
-// 초음파(팔 따라가기, 손 정지)와 가변저항(진열대 속도)은 모터를 건드리지 않는다.
+// 초음파(팔 올리기, 손 정지)와 가변저항(진열대 속도)은 모터를 건드리지 않는다.
 bool manual = false;
 byte table_cmd = 0; // 수동 진열대 속도 (0 = 멈춤)
 int cds_angle = CDS_UP;
@@ -244,7 +254,7 @@ void led_update(bool alarm) {
 }
 
 // =============================================================
-//  9. 색 측정 · 보정                   (5차시 ADC + 7차시 NeoPixel)
+//  9. 색 재기                         (5차시 ADC + 7차시 NeoPixel)
 // =============================================================
 // 조도센서는 밝기만 안다 -> 링을 끔 / 빨강 / 초록 / 파랑 으로 바꿔 가며 잰다.
 int read_cds() {
@@ -307,105 +317,10 @@ bool to_color(const int raw[3], byte rgbw[4]) {
   return true;
 }
 
-// 재서 무드등을 그 색으로.  PC 로 RESULT (물체가 없으면 ERROR 8)
-void copy_color() {
-  int raw[3];
-  byte rgbw[4];
-
-  measure(raw);
-  if (!to_color(raw, rgbw)) {
-    send_error(ERR_NO_OBJECT);
-    play(SOUND_FAIL, 400);
-    return;
-  }
-
-  byte d[RESULT_LEN];
-  for (byte c = 0; c < 3; c++) {
-    d[c * 2] = raw[c] >> 8;
-    d[c * 2 + 1] = raw[c] & 0xFF;
-  }
-  for (byte i = 0; i < 4; i++) {
-    d[6 + i] = rgbw[i];
-  }
-  send_packet(RSP_RESULT, d, RESULT_LEN);
-
-  set_lamp(rgbw);
-  play(SOUND_OK, 150);
-}
-
-// ── 보정 : 잰 값을 PC 로 보내 "3. 보정 기준값" 에 옮겨 적는다 ──
-byte cal_next = 0; // SW3 를 누르면 할 보정 : 0 검정, 1 흰색
-
-void calibrate(byte kind) { // 0 : 빈 받침대 (검정), 1 : 흰 종이 (흰색)
-  int v[3];
-  measure(v);
-
-  byte d[CAL_LEN] = {kind};
-  for (byte c = 0; c < 3; c++) {
-    d[1 + c * 2] = v[c] >> 8;
-    d[2 + c * 2] = v[c] & 0xFF;
-  }
-  send_packet(RSP_CAL, d, CAL_LEN);
-
-  if (kind == 1) { // 흰색이 검정과 거의 같으면 실패 (종이가 없거나 빛이 샘)
-    for (byte c = 0; c < 3; c++) {
-      if (v[c] - black_ref[c] < 10) {
-        send_event(EVT_CAL_FAIL);
-        play(SOUND_FAIL, 400);
-        return;
-      }
-    }
-  }
-
-  for (byte c = 0; c < 3; c++) {
-    if (kind == 0) {
-      black_ref[c] = v[c];
-    } else {
-      white_ref[c] = v[c];
-    }
-  }
-  cal_new = true;
-  cal_next = (kind == 0) ? 1 : 0;
-  send_event(EVT_CAL_OK);
-  play(SOUND_OK, 150);
-}
-
 // =============================================================
-//  10. 단계 (평소 / 측정 준비)
-// =============================================================
-enum { STAGE_NORMAL, STAGE_READY };
-byte stage = STAGE_NORMAL;
-
-void prepare() { // 측정 준비 : 진열대는 turntable_update 가 멈춘다
-  stage = STAGE_READY;
-  cal_next = 0;
-  manual_off(); // 측정 자세는 정해진 각도로
-  cds_angle = CDS_DOWN;
-  servo_move(servo_cds, SERVO_CDS_PIN, cds_angle); // 조도센서 내림
-  send_event(EVT_READY);
-  play(SOUND_STEP, 120);
-}
-
-void finish() { // 평소로 (통 · 슬리브를 뺀 뒤)
-  stage = STAGE_NORMAL;
-  manual_off();
-  cds_angle = CDS_UP;
-  servo_move(servo_cds, SERVO_CDS_PIN, cds_angle); // 조도센서를 링 높이로
-  send_event(EVT_NORMAL);
-  play(SOUND_STEP, 120);
-}
-
-// =============================================================
-//  11. 초음파 : 손 따라가기 · 안전 정지                (9차시)
+//  10. 초음파 : 손을 대면 팔 올리기 · 진열대 안전 정지   (9차시)
 // =============================================================
 int distance = 999; // 마지막 거리 cm (999 = 없음)
-int arm_angle = ARM_HIGH;
-
-// 팔 움직이기 : ARM_MIN ~ ARM_MAX 밖은 잘라낸다
-void arm_move(int angle) {
-  arm_angle = constrain(angle, ARM_MIN, ARM_MAX);
-  servo_move(servo_arm, SERVO_ARM_PIN, arm_angle);
-}
 bool hand_stop = false;
 unsigned long last_sonar = 0;
 
@@ -433,16 +348,11 @@ void sonar_update() {
     return;
   }
 
-  // 팔 : 준비 단계면 측정 각도, 평소엔 손이 10 ~ 35cm 일 때 따라간다
-  int goal = arm_angle;
-  if (stage == STAGE_READY) {
-    goal = ARM_MEASURE;
-  } else if (distance >= 10 && distance <= 35) {
-    goal = map(distance, 10, 35, ARM_LOW, ARM_HIGH);
-  }
-  goal = constrain(goal, ARM_MIN, ARM_MAX);
-  if (goal != arm_angle) {
-    arm_move(goal);
+  // 팔 : 손을 대면 끝까지 올린다 (손을 따라 움직이지는 않는다)
+  if (distance < ARM_UP_CM && arm_angle != ARM_UP) {
+    arm_move(ARM_UP);
+    send_event(EVT_ARM_UP);
+    play(SOUND_STEP, 120);
   }
 
   // 안전 정지 : 10cm 안이면 멈춤, 15cm 밖이면 풀림
@@ -457,7 +367,7 @@ void sonar_update() {
 }
 
 // =============================================================
-//  12. 진열대 : 릴레이 + TB6612                  (11 · 12차시)
+//  11. 진열대 : 릴레이 + TB6612                  (11 · 12차시)
 // =============================================================
 bool turning = false; // 진열대가 도는 중 (= 릴레이 ON)
 byte duty = 0;        // 지금 속도 0 ~ 255
@@ -513,8 +423,8 @@ void turntable_update() {
     // 경계에서 릴레이가 켜졌다 꺼졌다 하지 않게 한다
     on = turning ? (adc >= 30) : (adc >= 70);
   }
-  // 손 정지는 자동일 때만 (수동이면 hand_stop 이 늘 false).  준비 단계에서는 늘 멈춘다
-  bool want = on && !hand_stop && stage == STAGE_NORMAL;
+  // 손 정지는 자동일 때만 (수동이면 hand_stop 이 늘 false).  측정 중에는 pose_measure 가 멈춘다
+  bool want = on && !hand_stop;
 
   if (want && !turning) {
     turntable_on();
@@ -523,6 +433,98 @@ void turntable_update() {
   } else if (turning) {
     analogWrite(PWMA_PIN, duty);
   }
+}
+
+// =============================================================
+//  12. 측정 순서 : 팔 내림 -> 재기 -> 팔 끝까지 올림
+// =============================================================
+// 빛을 막는 자세 : 진열대 멈춤, 팔 측정 각도, 조도센서 내림
+void pose_measure() {
+  manual_off(); // 측정 자세는 정해진 각도로
+  if (turning) {
+    turntable_off();
+  }
+  arm_move(ARM_MEASURE);
+  cds_angle = CDS_DOWN;
+  servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
+  send_event(EVT_ARM_DOWN);
+  while (servo_busy()) { // 서보가 자리를 잡을 때까지
+    servo_rest();
+  }
+  delay(ARM_SETTLE_MS); // 머리가 흔들림을 멈출 때까지
+}
+
+// 측정이 끝나면 팔을 끝까지 올리고 조도센서도 링 높이로
+void pose_up() {
+  arm_move(ARM_UP);
+  cds_angle = CDS_UP;
+  servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
+  send_event(EVT_ARM_UP);
+}
+
+// 재서 무드등을 그 색으로.  PC 로 RESULT (물체가 없으면 ERROR 8)
+void copy_color() {
+  int raw[3];
+  byte rgbw[4];
+
+  pose_measure();
+  measure(raw);
+  pose_up();
+
+  if (!to_color(raw, rgbw)) {
+    send_error(ERR_NO_OBJECT);
+    play(SOUND_FAIL, 400);
+    return;
+  }
+
+  byte d[RESULT_LEN];
+  for (byte c = 0; c < 3; c++) {
+    d[c * 2] = raw[c] >> 8;
+    d[c * 2 + 1] = raw[c] & 0xFF;
+  }
+  for (byte i = 0; i < 4; i++) {
+    d[6 + i] = rgbw[i];
+  }
+  send_packet(RSP_RESULT, d, RESULT_LEN);
+
+  set_lamp(rgbw);
+  play(SOUND_OK, 150);
+}
+
+// ── 보정 : 잰 값을 PC 로 보내 "3. 보정 기준값" 에 옮겨 적는다 ──
+void calibrate(byte kind) { // 0 : 빈 받침대 (검정), 1 : 흰 종이 (흰색)
+  int v[3];
+  pose_measure();
+  measure(v);
+  pose_up();
+
+  byte d[CAL_LEN] = {kind};
+  for (byte c = 0; c < 3; c++) {
+    d[1 + c * 2] = v[c] >> 8;
+    d[2 + c * 2] = v[c] & 0xFF;
+  }
+  send_packet(RSP_CAL, d, CAL_LEN);
+
+  if (kind == 1) { // 흰색이 검정과 거의 같으면 실패 (종이가 없거나 빛이 샘)
+    for (byte c = 0; c < 3; c++) {
+      if (v[c] - black_ref[c] < 10) {
+        send_event(EVT_CAL_FAIL);
+        play(SOUND_FAIL, 400);
+        return;
+      }
+    }
+  }
+
+  for (byte c = 0; c < 3; c++) {
+    if (kind == 0) {
+      black_ref[c] = v[c];
+    } else {
+      white_ref[c] = v[c];
+    }
+  }
+  cal_new = true;
+  send_event(EVT_CAL_OK);
+  play(SOUND_OK, 150);
 }
 
 // =============================================================
@@ -573,7 +575,7 @@ void send_status() {
   d[5] = (hand_stop ? FLAG_HAND : 0) | (overheat ? FLAG_OVERHEAT : 0) | (turning ? FLAG_RELAY : 0) |
          (cal_new ? FLAG_CAL_NEW : 0) |
          (manual ? FLAG_MANUAL : 0);
-  d[6] = stage;
+  d[6] = 0; // 예약 (예전 단계 값)
   d[7] = arm_angle;
   d[8] = turning ? duty : 0;
   d[9] = bright;
@@ -649,14 +651,10 @@ void rx_decode() {
 }
 
 // ── 명령 실행 ──
-// LEN 이 맞는지, 준비 단계여야 하는 명령인지 먼저 본다
-bool check(byte len, bool need_ready) {
+// LEN 이 명령에 맞는지 먼저 본다
+bool check(byte len) {
   if (data_len != len) {
     send_error(ERR_DATA_LEN);
-    return false;
-  }
-  if (need_ready && stage != STAGE_READY) {
-    send_error(ERR_STAGE);
     return false;
   }
   return true;
@@ -677,34 +675,20 @@ void manual_on() {
 void run_command() {
   switch (command) {
   case CMD_PING:
-    if (check(0, false)) {
+    if (check(0)) {
       send_ack(command);
     }
     break;
 
-  case CMD_PREPARE:
-    if (check(0, false)) {
-      send_ack(command);
-      prepare();
-    }
-    break;
-
-  case CMD_FINISH:
-    if (check(0, false)) {
-      send_ack(command);
-      finish();
-    }
-    break;
-
-  case CMD_MEASURE: // 응답을 먼저 보내고 측정 (약 2초)
-    if (check(0, true)) {
+  case CMD_MEASURE: // 응답을 먼저 보내고 측정 (팔 내림 -> 재기 -> 팔 올림, 약 3초)
+    if (check(0)) {
       send_ack(command);
       copy_color();
     }
     break;
 
-  case CMD_CALIBRATE: // DATA 0 검정 / 1 흰색
-    if (!check(1, true)) {
+  case CMD_CALIBRATE: // DATA 0 검정 (빈 받침대) / 1 흰색 (흰 종이), 측정과 같은 순서
+    if (!check(1)) {
       break;
     }
     if (data[0] > 1) {
@@ -716,14 +700,14 @@ void run_command() {
     break;
 
   case CMD_SET_COLOR:
-    if (check(4, false)) {
+    if (check(4)) {
       send_ack(command);
       set_lamp(data);
     }
     break;
 
   case CMD_SET_BRIGHT:
-    if (!check(1, false)) {
+    if (!check(1)) {
       break;
     }
     if (data[0] < 10) {
@@ -737,7 +721,7 @@ void run_command() {
 
   // ── 모터 수동 조작 : 기구가 다치지 않게 "2. 설정값" 의 각도 범위 안에서만 ──
   case CMD_SET_ARM:
-    if (!check(1, false)) {
+    if (!check(1)) {
       break;
     }
     if (constrain(data[0], ARM_MIN, ARM_MAX) != data[0]) { // 범위 밖
@@ -750,7 +734,7 @@ void run_command() {
     break;
 
   case CMD_SET_CDS:
-    if (!check(1, false)) {
+    if (!check(1)) {
       break;
     }
     if (data[0] < min(CDS_UP, CDS_DOWN) || data[0] > max(CDS_UP, CDS_DOWN)) {
@@ -764,15 +748,11 @@ void run_command() {
     break;
 
   case CMD_SET_TABLE: // 0 = 멈춤, 90 ~ 255 = 속도
-    if (!check(1, false)) {
+    if (!check(1)) {
       break;
     }
     if (data[0] != 0 && data[0] < 90) {
       send_error(ERR_VALUE);
-      break;
-    }
-    if (data[0] != 0 && stage != STAGE_NORMAL) { // 측정 중에는 돌리지 않는다
-      send_error(ERR_STAGE);
       break;
     }
     send_ack(command);
@@ -780,11 +760,11 @@ void run_command() {
     table_cmd = data[0];
     break;
 
-  case CMD_AUTO: // 수동을 풀고 원래 자리로 (팔은 다음 초음파 측정 때 따라간다)
-    if (check(0, false)) {
+  case CMD_AUTO: // 수동을 풀고 조도센서는 링 높이로 (팔은 그 자리, 손을 대면 올라간다)
+    if (check(0)) {
       send_ack(command);
       manual_off();
-      cds_angle = (stage == STAGE_READY) ? CDS_DOWN : CDS_UP;
+      cds_angle = CDS_UP;
       servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
     }
     break;
@@ -800,31 +780,17 @@ void run_command() {
 void handle_switches() {
   byte pressed = read_switches();
 
-  if (pressed & 0x01) { // SW1 : 준비 <-> 복귀
+  if (pressed & 0x01) { // SW1 : 측정
     send_event(EVT_SW1);
-    if (stage == STAGE_NORMAL) {
-      prepare();
-    } else {
-      finish();
-    }
+    copy_color();
   }
-  if (pressed & 0x02) { // SW2 : 측정
+  if (pressed & 0x02) { // SW2 : 흰 기준 측정 (흰 종이)
     send_event(EVT_SW2);
-    if (stage == STAGE_READY) {
-      copy_color();
-    } else {
-      send_error(ERR_STAGE);
-      play(SOUND_FAIL, 200);
-    }
+    calibrate(1);
   }
-  if (pressed & 0x04) { // SW3 : 보정 (검정 -> 흰색 차례로)
+  if (pressed & 0x04) { // SW3 : 빈 받침대 측정 (검정)
     send_event(EVT_SW3);
-    if (stage == STAGE_READY) {
-      calibrate(cal_next);
-    } else {
-      send_error(ERR_STAGE);
-      play(SOUND_FAIL, 200);
-    }
+    calibrate(0);
   }
 }
 
@@ -852,7 +818,7 @@ void setup() {
   ring.begin();
   dht.begin();
   servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
-  arm_move(arm_angle); // ARM_MIN ~ ARM_MAX 로 잘라서
+  arm_move(arm_angle); // 켤 때는 측정 각도 (내려온 자세)
   set_lamp(target);
 }
 

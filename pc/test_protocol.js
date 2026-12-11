@@ -39,8 +39,8 @@ check('timeout', errs[0].startsWith('수신 시간 초과') && got.length === 1)
 
 // 6. 앞에 쓰레기 바이트
 got.length = 0;
-parser.feed([0x55, 0xAA, ...P.build(P.CMD.PREPARE)], 1000);
-check('garbage', got.length === 1 && got[0][0] === 0x11);
+parser.feed([0x55, 0xAA, ...P.build(P.CMD.MEASURE)], 1000);
+check('garbage', got.length === 1 && got[0][0] === 0x13);
 
 // 7. 가장 긴 패킷 (DATA 16) 과 LEN 초과
 got.length = 0; errs.length = 0;
@@ -51,11 +51,11 @@ check('len too big', errs[0] === 'LEN 너무 큼: 17');
 
 // 8. STATUS 해석
 const st = P.decodeStatus([0x00, 0xF5, 45, 0x00, 0x32, 0x15, 1, 120, 150, 200, 10, 20, 30, 0, 160]);
-check('status', st.temp === 24.5 && st.humi === 45 && st.cm === 50 && st.ready && st.arm === 120 &&
+check('status', st.temp === 24.5 && st.humi === 45 && st.cm === 50 && st.arm === 120 &&
   st.duty === 150 && st.bright === 200 && (st.flags & P.FLAG.RELAY) && st.target.join() === '10,20,30,0');
 check('status cds/manual', st.cds === 160 && (st.flags & P.FLAG.MANUAL));
 const st2 = P.decodeStatus([0x80, 0x00, 255, 0xFF, 0xFF, 0, 0, 90, 0, 200, 0, 0, 0, 0, 20]);
-check('status none', st2.temp === null && st2.humi === null && st2.cm === null && !st2.ready &&
+check('status none', st2.temp === null && st2.humi === null && st2.cm === null &&
   !(st2.flags & P.FLAG.MANUAL));
 const st3 = P.decodeStatus([0xFF, 0xCE, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 check('status minus', st3.temp === -5);
