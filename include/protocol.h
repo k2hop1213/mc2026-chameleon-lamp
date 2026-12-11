@@ -23,7 +23,7 @@ const byte CMD_MEASURE = 0x13;    // LEN 0  (준비 단계)       -> ACK, RESULT
 const byte CMD_CALIBRATE = 0x14;  // LEN 1  (준비 단계) 0 검정 / 1 흰색 -> ACK, CAL, EVENT 6 또는 7
 const byte CMD_SET_COLOR = 0x15;  // LEN 4  R G B W
 const byte CMD_SET_BRIGHT = 0x16; // LEN 1  무드등 밝기 10 ~ 255
-const byte CMD_SET_ARM = 0x17;    // LEN 1  팔 각도 (수동)          ARM_MEASURE ~ ARM_HIGH
+const byte CMD_SET_ARM = 0x17;    // LEN 1  팔 각도 (수동)          ARM_MIN ~ ARM_MAX
 const byte CMD_SET_CDS = 0x18;    // LEN 1  조도센서 높이 각도 (수동) CDS_UP ~ CDS_DOWN
 const byte CMD_SET_TABLE = 0x19;  // LEN 1  진열대 속도 (수동)  0 = 멈춤, 90 ~ 255 (평소 단계에서만 돈다)
 const byte CMD_AUTO = 0x1A;       // LEN 0  수동을 풀고 자동으로 (초음파 · 가변저항)

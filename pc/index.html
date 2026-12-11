@@ -353,7 +353,7 @@ function slider(id, min, max, value) {
   show();
 }
 const L = P.LIMIT;
-slider('arm', L.ARM_MIN, L.ARM_MAX, 120);
+slider('arm', L.ARM_MIN, L.ARM_MAX, 45);
 slider('cds', L.CDS_MIN, L.CDS_MAX, L.CDS_MIN);
 slider('table', L.TABLE_MIN, 255, 150);
 $('btnArm').onclick = () => sendCmd(C.SET_ARM, [+$('arm').value], '팔 ' + $('arm').value + '°');

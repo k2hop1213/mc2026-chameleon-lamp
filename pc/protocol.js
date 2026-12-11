@@ -17,7 +17,7 @@
     FLAG: { HAND: 0x01, OVERHEAT: 0x02, RELAY: 0x04, CAL_NEW: 0x08, MANUAL: 0x10 },
 
     // 모터 수동 조작 범위 — src/lamp/main.cpp "2. 설정값" 과 같게 (바꾸면 여기도)
-    LIMIT: { ARM_MIN: 90, ARM_MAX: 150, CDS_MIN: 20, CDS_MAX: 160, TABLE_MIN: 90 },
+    LIMIT: { ARM_MIN: 0, ARM_MAX: 90, CDS_MIN: 20, CDS_MAX: 160, TABLE_MIN: 90 },
 
     ERR_TEXT: {
       1: 'LEN 이 너무 큼', 2: '끝 바이트가 ETX 아님', 3: '체크섬 틀림', 4: '패킷 도중 시간 초과',

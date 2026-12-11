@@ -72,7 +72,7 @@ WAIT_STX ─0x02─→ GET_CMD ─→ GET_LEN ─┬─ LEN=0 ──────
 | 0x14 | CALIBRATE | 1 | 0 = 검정 (빈 받침대), 1 = 흰색 (흰 종이) | ACK 0x94, 약 2초 뒤 CAL + EVENT 6 (성공) 또는 7 (실패). **준비 단계에서만** |
 | 0x15 | SET_COLOR | 4 | R, G, B, W (각 0 ~ 255) | ACK 0x95 |
 | 0x16 | SET_BRIGHT | 1 | 무드등 밝기 10 ~ 255 | ACK 0x96 |
-| 0x17 | SET_ARM | 1 | 팔 각도 90 ~ 150 (`ARM_MEASURE` ~ `ARM_HIGH`) | ACK 0x97. 수동 모드가 된다 |
+| 0x17 | SET_ARM | 1 | 팔 각도 0 ~ 90 (`ARM_MIN` ~ `ARM_MAX`, 작을수록 머리가 올라감) | ACK 0x97. 수동 모드가 된다 |
 | 0x18 | SET_CDS | 1 | 조도센서 높이 각도 20 ~ 160 (`CDS_UP` ~ `CDS_DOWN`) | ACK 0x98. 수동 모드가 된다 |
 | 0x19 | SET_TABLE | 1 | 진열대 속도 0 = 멈춤, 90 ~ 255 | ACK 0x99. 수동 모드가 된다. 돌리기는 **평소 단계에서만** |
 | 0x1A | AUTO | 0 | | ACK 0x9A. 수동 모드를 풀고 초음파 · 가변저항으로, 조도센서는 단계 위치로 |

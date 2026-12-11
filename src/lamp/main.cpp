@@ -69,9 +69,12 @@ const float EMPTY_TOTAL = 0.15; // 세 값 합이 이보다 작으면 물체 없
 
 const int CDS_UP = 20;      // 서보1 : 조도센서가 링 면 높이
 const int CDS_DOWN = 160;   // 서보1 : 링 면 8mm 아래
+// 서보2 (팔) : 각도가 작을수록 머리가 올라간다.  0 ~ 90 밖으로는 절대 보내지 않는다
+const int ARM_MIN = 0;      // 서보2 : 움직일 수 있는 범위 (수동 · 자동 모두)
+const int ARM_MAX = 90;
 const int ARM_MEASURE = 90; // 서보2 : 측정 각도 (원뿔 통이 맞물림)
-const int ARM_LOW = 100;    // 서보2 : 손이 10cm 일 때
-const int ARM_HIGH = 150;   // 서보2 : 손이 35cm 일 때
+const int ARM_LOW = 80;     // 서보2 : 손이 10cm 일 때 (임시, 기구에 맞춰)
+const int ARM_HIGH = 30;    // 서보2 : 손이 35cm 일 때 (임시, 기구에 맞춰)
 
 const int HAND_STOP_CM = 10;  // 이보다 가까우면 진열대 정지
 const int HAND_CLEAR_CM = 15; // 이보다 멀어지면 다시 회전
@@ -147,9 +150,10 @@ byte read_switches() {
 // =============================================================
 //  6. 서보 2개 : Servo 라이브러리                    (10차시)
 // =============================================================
-// 움직일 때만 신호를 내고 (attach), 0.6초 동안 안 바뀌면 끊는다 (detach).
+// 팔 서보 : 머리 무게를 버텨야 하므로 신호를 계속 낸다 (끊으면 힘이 빠져 머리가 내려간다).
+// 조도센서 서보 : 가벼우므로 0.6초 동안 안 바뀌면 신호를 끊는다 (detach).
 // NeoPixel 전송 · DHT22 읽기가 인터럽트를 잠깐 꺼서 서보 펄스를 흔들기 때문에,
-// 서보가 신호를 받는 동안에는 이 둘을 쉰다.
+// 서보가 움직이는 0.6초 동안은 이 둘을 쉰다.
 unsigned long servo_moved = 0;
 
 void servo_move(Servo &s, int pin, int angle) {
@@ -170,14 +174,14 @@ void manual_off() {
   manual = false;
 }
 
+// 서보가 아직 움직이는 중 (마지막 명령 뒤 0.6초)
 bool servo_busy() {
-  return servo_cds.attached() || servo_arm.attached();
+  return millis() - servo_moved < 600;
 }
 
 void servo_rest() {
-  if (servo_busy() && millis() - servo_moved > 600) {
-    servo_cds.detach();
-    servo_arm.detach();
+  if (!servo_busy() && servo_cds.attached()) {
+    servo_cds.detach(); // 팔은 끊지 않는다
   }
 }
 
@@ -260,7 +264,7 @@ void ring_fill(byte r, byte g, byte b) {
 
 // 끔 -> R -> 끔 -> G -> 끔 -> B -> 끔.  각 색 값에서 앞뒤 "끔" 의 평균(주변광)을 뺀다
 void measure(int out[3]) {
-  while (servo_busy()) { // 서보가 자리를 잡고 신호를 끊을 때까지
+  while (servo_busy()) { // 서보가 자리를 잡을 때까지
     servo_rest();
   }
 
@@ -396,6 +400,12 @@ void finish() { // 평소로 (통 · 슬리브를 뺀 뒤)
 // =============================================================
 int distance = 999; // 마지막 거리 cm (999 = 없음)
 int arm_angle = ARM_HIGH;
+
+// 팔 움직이기 : ARM_MIN ~ ARM_MAX 밖은 잘라낸다
+void arm_move(int angle) {
+  arm_angle = constrain(angle, ARM_MIN, ARM_MAX);
+  arm_move(arm_angle);
+}
 bool hand_stop = false;
 unsigned long last_sonar = 0;
 
@@ -430,9 +440,9 @@ void sonar_update() {
   } else if (distance >= 10 && distance <= 35) {
     goal = map(distance, 10, 35, ARM_LOW, ARM_HIGH);
   }
+  goal = constrain(goal, ARM_MIN, ARM_MAX);
   if (goal != arm_angle) {
-    arm_angle = goal;
-    servo_move(servo_arm, SERVO_ARM_PIN, arm_angle);
+    arm_move(goal);
   }
 
   // 안전 정지 : 10cm 안이면 멈춤, 15cm 밖이면 풀림
@@ -730,14 +740,13 @@ void run_command() {
     if (!check(1, false)) {
       break;
     }
-    if (data[0] < min(ARM_MEASURE, ARM_LOW) || data[0] > ARM_HIGH) {
+    if (constrain(data[0], ARM_MIN, ARM_MAX) != data[0]) { // 범위 밖
       send_error(ERR_VALUE);
       break;
     }
     send_ack(command);
     manual_on();
-    arm_angle = data[0];
-    servo_move(servo_arm, SERVO_ARM_PIN, arm_angle);
+    arm_move(data[0]);
     break;
 
   case CMD_SET_CDS:
