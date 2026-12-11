@@ -18,7 +18,8 @@
     물체 몫 = 주변광 뺀 값 - 빈 상태(새는 빛)
     흰 기준이 있으면 각 색을 흰 종이 값으로 나눠 0 ~ 1 로 맞춘다
       (조도센서는 초록빛에 더 민감해서 그대로 쓰면 초록 쪽으로 치우친다)
-    세 값이 거의 같으면 흰색(W LED), 아니면 비율대로 R G B 를 켠다
+    세 값이 거의 같으면 흰색 / 회색(W LED)
+    아니면 색상 각도로 14가지 색 중 하나를 골라 진하게 켠다 (채도가 낮으면 W 를 섞어 "연한" 색)
 
   링 빛이 조도센서로 조금 새는 건 괜찮다. 센서 위치가 그대로면 새는 양이 매번 같으므로
   물체 없이 잰 값(빈 상태)을 빼면 물체가 돌려보낸 빛만 남는다.
@@ -57,7 +58,6 @@ int read_cds() {
 
 const int SHOW_LEVEL = 255;      // 검출한 색은 최대 255 로 계산하고, 실제 밝기는 가변저항으로 줄인다
 const float GRAY_SAT = 0.15;     // 세 값 차이가 이보다 작으면 무채색
-const float SAT_BOOST = 0.6;     // 반사광은 연하게 나오므로 가장 작은 값을 이만큼 빼서 진하게
 const long EMPTY_SUM = 20;       // 물체 몫 합계가 이보다 작으면 물체 없음 (흰 기준 없을 때)
 const float EMPTY_TOTAL = 0.15;  // 0 ~ 1 로 맞춘 값 합계가 이보다 작으면 물체 없음 (흰 기준 있을 때)
 
@@ -95,17 +95,43 @@ void show_color(byte r, byte g, byte b, byte w) {
 long white[3] = {0, 0, 0}; // 흰 종이의 물체 몫
 bool has_white = false;
 
-const char *hue_name(int hue) {
-  if (hue < 0) return "흰색";
-  if (hue < 15 || hue >= 345) return "빨강";
-  if (hue < 45) return "주황";
-  if (hue < 70) return "노랑";
-  if (hue < 160) return "초록";
-  if (hue < 200) return "청록";
-  if (hue < 260) return "파랑";
-  if (hue < 300) return "보라";
-  return "분홍";
+// 색상 각도 -> 색 이름과 링에 켤 색.  반사광 비율을 그대로 켜면 색이 연하고 서로 비슷해 보이므로
+// 각도 구간마다 LED 에서 잘 구분되는 진한 색을 하나씩 정해 둔다.
+// 구간 경계는 시리얼에 찍히는 "색상 ○도" 를 보고 실제 색종이에 맞게 고친다.
+struct HueColor {
+  int upto;         // 색상 각도가 이 값보다 작으면 이 색
+  const char *name;
+  byte r, g, b;
+};
+
+const HueColor HUES[] = {
+  { 10, "빨강", 255,   0,   0},
+  { 25, "다홍", 255,  25,   0},
+  { 40, "주황", 255,  60,   0},
+  { 55, "귤색", 255, 110,   0},
+  { 70, "노랑", 255, 190,   0},
+  { 95, "연두", 140, 255,   0},
+  {150, "초록",   0, 255,   0},
+  {175, "청록",   0, 255, 110},
+  {200, "하늘",   0, 180, 255},
+  {230, "파랑",   0,  50, 255},
+  {255, "남색",  30,   0, 255},
+  {280, "보라", 110,   0, 255},
+  {310, "자주", 200,   0, 180},
+  {340, "분홍", 255,   0,  90},
+  {361, "빨강", 255,   0,   0},
+};
+
+const HueColor &hue_color(int hue) {
+  for (byte i = 0; i < sizeof(HUES) / sizeof(HUES[0]) - 1; i++) {
+    if (hue < HUES[i].upto) return HUES[i];
+  }
+  return HUES[sizeof(HUES) / sizeof(HUES[0]) - 1];
 }
+
+const float PASTEL_SAT = 0.35;  // 채도가 이보다 낮으면 "연한" 색 (W 를 섞는다)
+const byte PASTEL_W = 110;      // 연한 색에 섞는 W 양
+const float GRAY_LIGHT = 0.6;   // 무채색일 때 흰 기준 대비 밝기가 이보다 낮으면 회색
 
 // 물체 몫 3개로 색을 정하고 링을 그 색으로 켠다
 void show_detected(const long obj[3]) {
@@ -115,12 +141,12 @@ void show_detected(const long obj[3]) {
       n[c] = white[c] > 0 ? constrain((float)obj[c] / white[c], 0.0, 1.5) : 0;
     }
     if (n[0] + n[1] + n[2] < EMPTY_TOTAL) {
-      Serial.println("  -> 물체 없음 / 너무 어두움");
+      Serial.println(F("  -> 물체 없음 / 너무 어두움"));
       return;
     }
   } else {
     if (obj[0] + obj[1] + obj[2] < EMPTY_SUM) {
-      Serial.println("  -> 물체 없음 / 너무 어두움");
+      Serial.println(F("  -> 물체 없음 / 너무 어두움"));
       return;
     }
     for (byte c = 0; c < 3; c++) {
@@ -130,9 +156,16 @@ void show_detected(const long obj[3]) {
 
   float mx = max(n[0], max(n[1], n[2]));
   float mn = min(n[0], min(n[1], n[2]));
-  if ((mx - mn) / mx < GRAY_SAT) { // 셋이 비슷 -> 무채색
-    show_color(0, 0, 0, SHOW_LEVEL);
-    Serial.println("  -> 검출 : 흰색 / 회색  (링 W)");
+  float sat = (mx - mn) / mx;
+  if (sat < GRAY_SAT) { // 셋이 비슷 -> 무채색
+    float light = (n[0] + n[1] + n[2]) / 3; // 흰 기준이 있을 때만 의미 있다 (흰 종이 = 1)
+    if (has_white && light < GRAY_LIGHT) {
+      show_color(0, 0, 0, 60);
+      Serial.println(F("  -> 검출 : 회색  (링 W 약하게)"));
+    } else {
+      show_color(0, 0, 0, SHOW_LEVEL);
+      Serial.println(F("  -> 검출 : 흰색  (링 W)"));
+    }
     return;
   }
 
@@ -149,26 +182,22 @@ void show_detected(const long obj[3]) {
     h += 360;
   }
 
-  byte rgb[3];
-  float low = SAT_BOOST * mn;
-  for (byte c = 0; c < 3; c++) {
-    rgb[c] = (byte)(SHOW_LEVEL * (n[c] - low) / (mx - low));
-  }
-  show_color(rgb[0], rgb[1], rgb[2], 0);
+  const HueColor &hc = hue_color((int)h);
+  bool pastel = sat < PASTEL_SAT;
+  show_color(hc.r, hc.g, hc.b, pastel ? PASTEL_W : 0);
 
-  Serial.print("  -> 검출 : ");
-  Serial.print(hue_name((int)h));
-  Serial.print("  (색상 ");
+  Serial.print(F("  -> 검출 : "));
+  if (pastel) {
+    Serial.print(F("연한 "));
+  }
+  Serial.print(hc.name);
+  Serial.print(F("  (색상 "));
   Serial.print((int)h);
-  Serial.print("도, 링 R ");
-  Serial.print(rgb[0]);
-  Serial.print(" G ");
-  Serial.print(rgb[1]);
-  Serial.print(" B ");
-  Serial.print(rgb[2]);
-  Serial.println(")");
+  Serial.print(F("도, 채도 "));
+  Serial.print((int)(sat * 100));
+  Serial.println(F("%)"));
   if (!has_white) {
-    Serial.println("     (흰 종이로 SW2 짧게 -> 흰 기준을 저장하면 더 정확하다)");
+    Serial.println(F("     (흰 종이로 SW2 짧게 -> 흰 기준을 저장하면 더 정확하다)"));
   }
 }
 
@@ -180,16 +209,16 @@ void print_ratio(const char* title, long r, long g, long b) {
   Serial.print(g);
   Serial.print(' ');
   Serial.print(b);
-  Serial.print("  합계 ");
+  Serial.print(F("  합계 "));
   Serial.print(total);
   if (total > 0) {
-    Serial.print("  비율 R ");
+    Serial.print(F("  비율 R "));
     Serial.print(r * 100 / total);
-    Serial.print("% G ");
+    Serial.print(F("% G "));
     Serial.print(g * 100 / total);
-    Serial.print("% B ");
+    Serial.print(F("% B "));
     Serial.print(b * 100 / total);
-    Serial.print("%");
+    Serial.print(F("%"));
   }
 }
 
@@ -211,7 +240,7 @@ void measure_once(byte what = 0) {
 
   // 손 그림자가 측정에 섞이지 않게 잠깐 기다린다 (링이 흐리게 깜빡이는 동안 손을 치운다)
   if (START_DELAY_MS > 0) {
-    Serial.println("측정 준비 : 손을 치우세요");
+    Serial.println(F("측정 준비 : 손을 치우세요"));
   }
   for (int i = 0; i < 3 && START_DELAY_MS > 0; i++) {
     ring_fill(0, 0, 0, 20);
@@ -238,21 +267,21 @@ void measure_once(byte what = 0) {
   int g = max(v[2] - (off[1] + off[2]) / 2, 0);
   int b = max(v[3] - (off[2] + off[3]) / 2, 0);
   if (abs(off[3] - off[0]) > 30) {
-    Serial.println("  [주의] 측정하는 동안 주변 밝기가 많이 변했다 (손이 움직였나?)  측정 끝날 때까지 가만히");
+    Serial.println(F("  [주의] 측정하는 동안 주변 밝기가 많이 변했다 (손이 움직였나?)  측정 끝날 때까지 가만히"));
   }
 
-  Serial.print("밝기 ");
+  Serial.print(F("밝기 "));
   Serial.print(level);
-  Serial.print(" | 끔 ");
+  Serial.print(F(" | 끔 "));
   Serial.print(v[0]);
-  Serial.print("  R ");
+  Serial.print(F("  R "));
   Serial.print(v[1]);
-  Serial.print("  G ");
+  Serial.print(F("  G "));
   Serial.print(v[2]);
-  Serial.print("  B ");
+  Serial.print(F("  B "));
   Serial.print(v[3]);
   if (v[1] > 1000 || v[2] > 1000 || v[3] > 1000) {
-    Serial.print("  [포화! 밝기를 낮춘다]");
+    Serial.print(F("  [포화! 밝기를 낮춘다]"));
   }
   Serial.println();
 
@@ -263,9 +292,9 @@ void measure_once(byte what = 0) {
     has_base = true;
     print_ratio("  [빈 상태 저장] 새는 빛 ", r, g, b);
     Serial.println();
-    Serial.print("  측정 밝기 고정 : ");
+    Serial.print(F("  측정 밝기 고정 : "));
     Serial.print(lock_level);
-    Serial.println("  (바꾸려면 가변저항을 맞추고 SW3 부터 다시.  이제 가변저항은 검출 색 밝기)");
+    Serial.println(F("  (바꾸려면 가변저항을 맞추고 SW3 부터 다시.  이제 가변저항은 검출 색 밝기)"));
     return;
   }
 
@@ -281,7 +310,7 @@ void measure_once(byte what = 0) {
     print_ratio("  물체 몫      ", obj[0], obj[1], obj[2]);
     Serial.println();
   } else {
-    Serial.println("  (물체를 치우고 SW3 을 누르면 새는 빛을 빼서 보여 준다)");
+    Serial.println(F("  (물체를 치우고 SW3 을 누르면 새는 빛을 빼서 보여 준다)"));
   }
 
   if (what == 2) {
@@ -295,27 +324,27 @@ void measure_once(byte what = 0) {
       }
     }
     if (has_white) {
-      Serial.println("  [흰 기준 저장]");
+      Serial.println(F("  [흰 기준 저장]"));
       show_color(0, 0, 0, SHOW_LEVEL);
       return;
     }
 
-    Serial.print("  [흰 기준 실패] 흰 종이 - 검은 종이 :");
+    Serial.print(F("  [흰 기준 실패] 흰 종이 - 검은 종이 :"));
     for (byte c = 0; c < 3; c++) {
       Serial.print(' ');
       Serial.print(names[c]);
       Serial.print(' ');
       Serial.print(obj[c]);
     }
-    Serial.println("  (각각 10 이상이어야 한다)");
+    Serial.println(F("  (각각 10 이상이어야 한다)"));
     if (!has_base) {
-      Serial.println("     원인 : 검은 종이 기준(SW3)이 없다 -> 검은 종이로 SW3 부터");
+      Serial.println(F("     원인 : 검은 종이 기준(SW3)이 없다 -> 검은 종이로 SW3 부터"));
     } else if (saturated) {
-      Serial.println("     원인 : 센서 포화 (값 1000 넘음) -> 가변저항으로 밝기를 낮추고 SW3 부터 다시");
+      Serial.println(F("     원인 : 센서 포화 (값 1000 넘음) -> 가변저항으로 밝기를 낮추고 SW3 부터 다시"));
     } else {
-      Serial.println("     원인 : 흰 종이와 검은 종이 차이가 작다 (새는 빛이 대부분)");
-      Serial.println("            -> 종이를 통 끝에 더 가깝게, 같은 자리에 놓았는지 확인");
-      Serial.println("            -> B 만 작으면 : 조도센서는 파란빛에 둔하다. 밝기를 올리고 SW3 부터 다시");
+      Serial.println(F("     원인 : 흰 종이와 검은 종이 차이가 작다 (새는 빛이 대부분)"));
+      Serial.println(F("            -> 종이를 통 끝에 더 가깝게, 같은 자리에 놓았는지 확인"));
+      Serial.println(F("            -> B 만 작으면 : 조도센서는 파란빛에 둔하다. 밝기를 올리고 SW3 부터 다시"));
     }
     ring_fill(0, 0, 0);
     return;
@@ -327,7 +356,7 @@ void measure_once(byte what = 0) {
 // 빨강을 켠 순간과 끈 순간부터 5ms 마다 값을 찍는다 -> 조도센서 반응 시간
 void response_test() {
   int level = map(analogRead(POT_PIN), 0, 1023, 20, 255);
-  Serial.println("응답 시험 : 시간(ms), 값   [켤 때]");
+  Serial.println(F("응답 시험 : 시간(ms), 값   [켤 때]"));
   ring_fill(0, 0, 0);
   delay(500);
 
@@ -335,21 +364,21 @@ void response_test() {
   ring_fill(level, 0, 0);
   for (int i = 0; i <= 60; i++) { // 300ms
     Serial.print(millis() - t0);
-    Serial.print(", ");
+    Serial.print(F(", "));
     Serial.println(analogRead(CDS_PIN));
     delay(5);
   }
 
-  Serial.println("[끌 때]");
+  Serial.println(F("[끌 때]"));
   t0 = millis();
   ring_fill(0, 0, 0);
   for (int i = 0; i <= 60; i++) {
     Serial.print(millis() - t0);
-    Serial.print(", ");
+    Serial.print(F(", "));
     Serial.println(analogRead(CDS_PIN));
     delay(5);
   }
-  Serial.println("끝");
+  Serial.println(F("끝"));
 }
 
 // 스위치는 간단히 폴링 (테스트용).  누르는 순간만 잡는다
@@ -372,7 +401,7 @@ void setup() {
   pinMode(SW3_PIN, INPUT_PULLUP);
   ring.begin();
   ring_fill(0, 0, 0);
-  Serial.println("카멜레온 테스트 : SW1 측정 + 검출 색 켜기, SW2 흰 기준 (길게 : 응답 시험), SW3 빈 상태 저장");
+  Serial.println(F("카멜레온 테스트 : SW1 측정 + 검출 색 켜기, SW2 흰 기준 (길게 : 응답 시험), SW3 빈 상태 저장"));
 }
 
 void loop() {
