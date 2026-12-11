@@ -273,20 +273,19 @@ void measure(int out[3]) {
 
 // 잰 값 -> 무드등 색.  물체가 없으면 false  (테스트 코드와 같은 방법)
 //   1. 검정 = 0, 흰색 = 1 로 맞춘다
-//   2. 그 비율 그대로, 가장 큰 값이 255 가 되게만 늘린다
+//   2. 그 값 그대로 켠다 (흰 종이 = 255, 늘리지 않는다.  전체 밝기는 bright 로)
 bool to_color(const int raw[3], byte rgbw[4]) {
   float n[3];
   for (byte c = 0; c < 3; c++) {
     int span = max(white_ref[c] - black_ref[c], 1);
-    n[c] = constrain((float)(raw[c] - black_ref[c]) / span, 0.0, 1.5);
+    n[c] = constrain((float)(raw[c] - black_ref[c]) / span, 0.0, 1.0);
   }
 
   if (n[0] + n[1] + n[2] < EMPTY_TOTAL) {
     return false;
   }
-  float mx = max(n[0], max(n[1], n[2]));
   for (byte c = 0; c < 3; c++) {
-    rgbw[c] = n[c] / mx * 255;
+    rgbw[c] = n[c] * 255;
   }
   rgbw[3] = 0;
   return true;

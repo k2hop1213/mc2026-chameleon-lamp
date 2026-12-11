@@ -18,7 +18,7 @@
     물체 몫 = 주변광 뺀 값 - 빈 상태(새는 빛)
     흰 기준이 있으면 각 색을 흰 종이 값으로 나눠 0 ~ 1 로 맞춘다
       (조도센서는 초록빛에 더 민감해서 그대로 쓰면 초록 쪽으로 치우친다)
-    그 비율 그대로 R G B 를 켠다 (가장 큰 값이 255 가 되게만 늘린다)
+    그 값 그대로 R G B 를 켠다 (흰 종이 = 255, 늘리지 않는다.  전체 밝기는 가변저항)
 
   링 빛이 조도센서로 조금 새는 건 괜찮다. 센서 위치가 그대로면 새는 양이 매번 같으므로
   물체 없이 잰 값(빈 상태)을 빼면 물체가 돌려보낸 빛만 남는다.
@@ -99,7 +99,7 @@ void show_detected(const long obj[3]) {
   float n[3];
   if (has_white) { // 흰 종이 = 1 로 맞춘다
     for (byte c = 0; c < 3; c++) {
-      n[c] = white[c] > 0 ? constrain((float)obj[c] / white[c], 0.0, 1.5) : 0;
+      n[c] = white[c] > 0 ? constrain((float)obj[c] / white[c], 0.0, 1.0) : 0;
     }
     if (n[0] + n[1] + n[2] < EMPTY_TOTAL) {
       Serial.println(F("  -> 물체 없음 / 너무 어두움"));
@@ -110,16 +110,15 @@ void show_detected(const long obj[3]) {
       Serial.println(F("  -> 물체 없음 / 너무 어두움"));
       return;
     }
-    for (byte c = 0; c < 3; c++) {
-      n[c] = obj[c];
+    for (byte c = 0; c < 3; c++) { // 흰 기준이 없으면 ADC 0 ~ 1023 을 0 ~ 1 로
+      n[c] = constrain(obj[c] / 1023.0, 0.0, 1.0);
     }
   }
 
-  // 측정 비율 그대로, 가장 큰 값이 SHOW_LEVEL 이 되게만 늘린다
-  float mx = max(n[0], max(n[1], n[2]));
+  // 측정값 그대로 (흰 종이 = SHOW_LEVEL).  전체 밝기는 가변저항으로
   byte rgb[3];
   for (byte c = 0; c < 3; c++) {
-    rgb[c] = (byte)(SHOW_LEVEL * n[c] / mx);
+    rgb[c] = (byte)(SHOW_LEVEL * n[c]);
   }
   show_color(rgb[0], rgb[1], rgb[2], 0);
 
