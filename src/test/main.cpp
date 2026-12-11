@@ -18,8 +18,7 @@
     물체 몫 = 주변광 뺀 값 - 빈 상태(새는 빛)
     흰 기준이 있으면 각 색을 흰 종이 값으로 나눠 0 ~ 1 로 맞춘다
       (조도센서는 초록빛에 더 민감해서 그대로 쓰면 초록 쪽으로 치우친다)
-    세 값이 거의 같으면 흰색 / 회색(W LED)
-    아니면 색상 각도로 14가지 색 중 하나를 골라 진하게 켠다 (채도가 낮으면 W 를 섞어 "연한" 색)
+    그 비율 그대로 R G B 를 켠다 (가장 큰 값이 255 가 되게만 늘린다)
 
   링 빛이 조도센서로 조금 새는 건 괜찮다. 센서 위치가 그대로면 새는 양이 매번 같으므로
   물체 없이 잰 값(빈 상태)을 빼면 물체가 돌려보낸 빛만 남는다.
@@ -43,7 +42,7 @@ const int SW1_PIN = 10;
 const int SW2_PIN = 11;
 const int SW3_PIN = 12;
 
-const int SETTLE_MS = 1000; // 색을 바꾼 뒤 읽기까지 기다리는 시간 (SW2 결과로 정한다)
+const int SETTLE_MS = 300; // 색을 바꾼 뒤 읽기까지 기다리는 시간 (SW2 결과로 정한다)
 
 Adafruit_NeoPixel ring(16, NEO_PIN, NEO_GRBW + NEO_KHZ800);
 
@@ -56,10 +55,9 @@ int read_cds() {
   return sum / 8;
 }
 
-const int SHOW_LEVEL = 255;      // 검출한 색은 최대 255 로 계산하고, 실제 밝기는 가변저항으로 줄인다
-const float GRAY_SAT = 0.15;     // 세 값 차이가 이보다 작으면 무채색
-const long EMPTY_SUM = 20;       // 물체 몫 합계가 이보다 작으면 물체 없음 (흰 기준 없을 때)
-const float EMPTY_TOTAL = 0.15;  // 0 ~ 1 로 맞춘 값 합계가 이보다 작으면 물체 없음 (흰 기준 있을 때)
+const int SHOW_LEVEL = 255;     // 검출한 색은 최대 255 로 계산하고, 실제 밝기는 가변저항으로 줄인다
+const long EMPTY_SUM = 20;      // 물체 몫 합계가 이보다 작으면 물체 없음 (흰 기준 없을 때)
+const float EMPTY_TOTAL = 0.15; // 0 ~ 1 로 맞춘 값 합계가 이보다 작으면 물체 없음 (흰 기준 있을 때)
 
 void ring_fill(byte r, byte g, byte b, byte w = 0) {
   for (int i = 0; i < 16; i++) {
@@ -70,7 +68,8 @@ void ring_fill(byte r, byte g, byte b, byte w = 0) {
 
 int base[3] = {0, 0, 0}; // 빈 상태에서 잰 R G B (주변광 뺀 값) = 새는 빛
 bool has_base = false;
-int lock_level = -1;     // SW3 때의 측정 밝기.  저장한 뒤로는 이 밝기로만 잰다 (새는 빛이 밝기에 따라 바뀌므로)
+int lock_level =
+    -1; // SW3 때의 측정 밝기.  저장한 뒤로는 이 밝기로만 잰다 (새는 빛이 밝기에 따라 바뀌므로)
 
 // 검출한 색 (최대 밝기 기준).  켜진 동안 가변저항이 실제 밝기를 정한다
 byte shown[4] = {0, 0, 0, 0};
@@ -95,44 +94,6 @@ void show_color(byte r, byte g, byte b, byte w) {
 long white[3] = {0, 0, 0}; // 흰 종이의 물체 몫
 bool has_white = false;
 
-// 색상 각도 -> 색 이름과 링에 켤 색.  반사광 비율을 그대로 켜면 색이 연하고 서로 비슷해 보이므로
-// 각도 구간마다 LED 에서 잘 구분되는 진한 색을 하나씩 정해 둔다.
-// 구간 경계는 시리얼에 찍히는 "색상 ○도" 를 보고 실제 색종이에 맞게 고친다.
-struct HueColor {
-  int upto;         // 색상 각도가 이 값보다 작으면 이 색
-  const char *name;
-  byte r, g, b;
-};
-
-const HueColor HUES[] = {
-  { 10, "빨강", 255,   0,   0},
-  { 25, "다홍", 255,  25,   0},
-  { 40, "주황", 255,  60,   0},
-  { 55, "귤색", 255, 110,   0},
-  { 70, "노랑", 255, 190,   0},
-  { 95, "연두", 140, 255,   0},
-  {150, "초록",   0, 255,   0},
-  {175, "청록",   0, 255, 110},
-  {200, "하늘",   0, 180, 255},
-  {230, "파랑",   0,  50, 255},
-  {255, "남색",  30,   0, 255},
-  {280, "보라", 110,   0, 255},
-  {310, "자주", 200,   0, 180},
-  {340, "분홍", 255,   0,  90},
-  {361, "빨강", 255,   0,   0},
-};
-
-const HueColor &hue_color(int hue) {
-  for (byte i = 0; i < sizeof(HUES) / sizeof(HUES[0]) - 1; i++) {
-    if (hue < HUES[i].upto) return HUES[i];
-  }
-  return HUES[sizeof(HUES) / sizeof(HUES[0]) - 1];
-}
-
-const float PASTEL_SAT = 0.35;  // 채도가 이보다 낮으면 "연한" 색 (W 를 섞는다)
-const byte PASTEL_W = 110;      // 연한 색에 섞는 W 양
-const float GRAY_LIGHT = 0.6;   // 무채색일 때 흰 기준 대비 밝기가 이보다 낮으면 회색
-
 // 물체 몫 3개로 색을 정하고 링을 그 색으로 켠다
 void show_detected(const long obj[3]) {
   float n[3];
@@ -154,48 +115,20 @@ void show_detected(const long obj[3]) {
     }
   }
 
+  // 측정 비율 그대로, 가장 큰 값이 SHOW_LEVEL 이 되게만 늘린다
   float mx = max(n[0], max(n[1], n[2]));
-  float mn = min(n[0], min(n[1], n[2]));
-  float sat = (mx - mn) / mx;
-  if (sat < GRAY_SAT) { // 셋이 비슷 -> 무채색
-    float light = (n[0] + n[1] + n[2]) / 3; // 흰 기준이 있을 때만 의미 있다 (흰 종이 = 1)
-    if (has_white && light < GRAY_LIGHT) {
-      show_color(0, 0, 0, 60);
-      Serial.println(F("  -> 검출 : 회색  (링 W 약하게)"));
-    } else {
-      show_color(0, 0, 0, SHOW_LEVEL);
-      Serial.println(F("  -> 검출 : 흰색  (링 W)"));
-    }
-    return;
+  byte rgb[3];
+  for (byte c = 0; c < 3; c++) {
+    rgb[c] = (byte)(SHOW_LEVEL * n[c] / mx);
   }
+  show_color(rgb[0], rgb[1], rgb[2], 0);
 
-  // 색상 각도 (0 빨강, 120 초록, 240 파랑)
-  float d = mx - mn, h;
-  if (mx == n[0]) {
-    h = 60 * fmod((n[1] - n[2]) / d, 6);
-  } else if (mx == n[1]) {
-    h = 60 * ((n[2] - n[0]) / d + 2);
-  } else {
-    h = 60 * ((n[0] - n[1]) / d + 4);
-  }
-  if (h < 0) {
-    h += 360;
-  }
-
-  const HueColor &hc = hue_color((int)h);
-  bool pastel = sat < PASTEL_SAT;
-  show_color(hc.r, hc.g, hc.b, pastel ? PASTEL_W : 0);
-
-  Serial.print(F("  -> 검출 : "));
-  if (pastel) {
-    Serial.print(F("연한 "));
-  }
-  Serial.print(hc.name);
-  Serial.print(F("  (색상 "));
-  Serial.print((int)h);
-  Serial.print(F("도, 채도 "));
-  Serial.print((int)(sat * 100));
-  Serial.println(F("%)"));
+  Serial.print(F("  -> 링 R "));
+  Serial.print(rgb[0]);
+  Serial.print(F(" G "));
+  Serial.print(rgb[1]);
+  Serial.print(F(" B "));
+  Serial.println(rgb[2]);
   if (!has_white) {
     Serial.println(F("     (흰 종이로 SW2 짧게 -> 흰 기준을 저장하면 더 정확하다)"));
   }
@@ -224,7 +157,8 @@ void print_ratio(const char* title, long r, long g, long b) {
 
 // 끔 -> 빨강 -> 초록 -> 파랑 순서로 재서 표 한 줄을 찍는다.
 // what : 0 = 측정 후 검출한 색으로 켜기,  1 = 빈 상태 저장,  2 = 흰 기준 저장
-const unsigned long START_DELAY_MS = 1500; // 버튼 누른 뒤 손을 치울 시간 (센서를 손으로 들고 있으면 0)
+const unsigned long START_DELAY_MS =
+    1500; // 버튼 누른 뒤 손을 치울 시간 (센서를 손으로 들고 있으면 0)
 
 void measure_once(byte what = 0) {
   // 측정 밝기 : SW3 을 누를 때는 가변저항 값으로 정해서 고정하고, 그 뒤로는 고정한 값으로만 잰다
@@ -267,7 +201,8 @@ void measure_once(byte what = 0) {
   int g = max(v[2] - (off[1] + off[2]) / 2, 0);
   int b = max(v[3] - (off[2] + off[3]) / 2, 0);
   if (abs(off[3] - off[0]) > 30) {
-    Serial.println(F("  [주의] 측정하는 동안 주변 밝기가 많이 변했다 (손이 움직였나?)  측정 끝날 때까지 가만히"));
+    Serial.println(F("  [주의] 측정하는 동안 주변 밝기가 많이 변했다 (손이 움직였나?)  측정 끝날 "
+                     "때까지 가만히"));
   }
 
   Serial.print(F("밝기 "));
@@ -294,7 +229,8 @@ void measure_once(byte what = 0) {
     Serial.println();
     Serial.print(F("  측정 밝기 고정 : "));
     Serial.print(lock_level);
-    Serial.println(F("  (바꾸려면 가변저항을 맞추고 SW3 부터 다시.  이제 가변저항은 검출 색 밝기)"));
+    Serial.println(
+        F("  (바꾸려면 가변저항을 맞추고 SW3 부터 다시.  이제 가변저항은 검출 색 밝기)"));
     return;
   }
 
@@ -314,7 +250,7 @@ void measure_once(byte what = 0) {
   }
 
   if (what == 2) {
-    const char *names[] = {"R", "G", "B"};
+    const char* names[] = {"R", "G", "B"};
     bool saturated = v[1] > 1000 || v[2] > 1000 || v[3] > 1000;
     has_white = true;
     for (byte c = 0; c < 3; c++) {
@@ -340,11 +276,13 @@ void measure_once(byte what = 0) {
     if (!has_base) {
       Serial.println(F("     원인 : 검은 종이 기준(SW3)이 없다 -> 검은 종이로 SW3 부터"));
     } else if (saturated) {
-      Serial.println(F("     원인 : 센서 포화 (값 1000 넘음) -> 가변저항으로 밝기를 낮추고 SW3 부터 다시"));
+      Serial.println(
+          F("     원인 : 센서 포화 (값 1000 넘음) -> 가변저항으로 밝기를 낮추고 SW3 부터 다시"));
     } else {
       Serial.println(F("     원인 : 흰 종이와 검은 종이 차이가 작다 (새는 빛이 대부분)"));
       Serial.println(F("            -> 종이를 통 끝에 더 가깝게, 같은 자리에 놓았는지 확인"));
-      Serial.println(F("            -> B 만 작으면 : 조도센서는 파란빛에 둔하다. 밝기를 올리고 SW3 부터 다시"));
+      Serial.println(F(
+          "            -> B 만 작으면 : 조도센서는 파란빛에 둔하다. 밝기를 올리고 SW3 부터 다시"));
     }
     ring_fill(0, 0, 0);
     return;
@@ -401,7 +339,8 @@ void setup() {
   pinMode(SW3_PIN, INPUT_PULLUP);
   ring.begin();
   ring_fill(0, 0, 0);
-  Serial.println(F("카멜레온 테스트 : SW1 측정 + 검출 색 켜기, SW2 흰 기준 (길게 : 응답 시험), SW3 빈 상태 저장"));
+  Serial.println(F("카멜레온 테스트 : SW1 측정 + 검출 색 켜기, SW2 흰 기준 (길게 : 응답 시험), SW3 "
+                   "빈 상태 저장"));
 }
 
 void loop() {
