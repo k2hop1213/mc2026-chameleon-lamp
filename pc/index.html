@@ -93,7 +93,7 @@
       <span id="brightV">200</span> <button data-need id="btnBright">보내기</button>
     </div>
     <p style="color:var(--sub)">평소엔 진열대 속도는 가변저항, 팔은 초음파 앞 손 거리(10 ~ 35cm)로 움직인다.
-      "모터 직접 조작" 에서 보내면 그 모터만 PC 가 정한 값으로 바뀐다.</p>
+      "모터 직접 조작" 에서 보내면 모터 3개 모두 PC 로만 움직인다 (수동 모드).</p>
   </section>
 
   <section class="card">
@@ -109,8 +109,9 @@
       <button data-need id="btnTableStop">멈추기</button>
     </div>
     <div class="row"><button data-need id="btnAuto">자동으로 (초음파 · 가변저항)</button></div>
-    <p style="color:var(--sub)">보낸 모터는 "자동으로" 를 누르거나 측정 준비 · 복귀를 할 때까지 PC 값을 따른다.
-      손이 10cm 안에 오거나 측정 준비 단계면 진열대는 수동이어도 멈춘다.</p>
+    <p style="color:var(--sub)">하나라도 보내면 수동 모드 : 모터 3개 모두 PC 로만 움직이고, 초음파(팔 따라가기 · 손 정지)와
+      가변저항은 무시한다. 진열대는 "돌리기" 전까지 멈춰 있다.
+      "자동으로" 를 누르거나 측정 준비 · 복귀를 하면 풀린다. 측정 준비 단계에서는 진열대를 돌리지 않는다.</p>
   </section>
 
   <section class="card wide">
@@ -232,7 +233,7 @@ function showStatus(s) {
   const pill = (on, t, warn) => `<span class="pill ${on ? (warn ? 'warn' : 'on') : ''}">${t}</span>`;
   $('flags').innerHTML = pill(f & F.RELAY, '진열대 회전') + pill(f & F.HAND, '손 정지', 1) +
     pill(f & F.OVERHEAT, '과열', 1) + pill(f & F.CAL_NEW, '새 보정값 (코드에 옮겨 적기)', 1) +
-    pill(f & F.MANUAL, 'PC 수동 조작');
+    pill(f & F.MANUAL, 'PC 수동 모드');
 }
 
 function showResult(r) {

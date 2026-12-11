@@ -45,7 +45,7 @@ const byte FLAG_HAND = 0x01;     // 손이 가까워 진열대 정지
 const byte FLAG_OVERHEAT = 0x02; // 과열 (밝기 절반)
 const byte FLAG_RELAY = 0x04;    // 릴레이 ON (진열대 회전 중)
 const byte FLAG_CAL_NEW = 0x08;  // 방금 잰 보정 값을 쓰는 중 (코드에 옮겨 적어야 함)
-const byte FLAG_MANUAL = 0x10;   // PC 가 모터를 하나 이상 직접 움직이는 중 (수동)
+const byte FLAG_MANUAL = 0x10;   // PC 수동 모드 (모터 3개 모두 PC 명령으로만)
 
 // 오류 번호
 const byte ERR_LEN = 1;       // LEN 이 너무 큼

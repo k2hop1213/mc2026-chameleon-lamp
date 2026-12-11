@@ -8,8 +8,8 @@
   SW2 : 측정 (준비 단계에서, 원뿔 통 · 슬리브를 끼운 뒤)
   SW3 : 보정 (준비 단계에서. 1번째 빈 받침대 = 검정, 2번째 흰 종이 = 흰색)
         -> PC 에 나온 값을 아래 "3. 보정 기준값" 에 옮겨 적는다
-  PC  : 위 버튼과 같은 일 + 모터 수동 조작 (팔 · 조도센서 서보, 진열대).  "자동으로" 를 누르거나
-        측정 준비 · 복귀를 하면 다시 초음파 · 가변저항이 움직인다
+  PC  : 위 버튼과 같은 일 + 모터 수동 모드 (팔 · 조도센서 서보, 진열대를 PC 로만 움직임).
+        "자동으로" 를 누르거나 측정 준비 · 복귀를 하면 다시 초음파 · 가변저항이 움직인다
 
   핀
     NeoPixel A4   조도센서 A3   가변저항 A1   부저 A2   서보1 A0   서보2 D4
@@ -160,15 +160,14 @@ void servo_move(Servo &s, int pin, int angle) {
   servo_moved = millis();
 }
 
-// PC 수동 조작 : true 인 모터는 초음파 · 가변저항 대신 PC 가 정한 값으로 움직인다
-bool manual_arm = false;
-bool manual_cds = false;
-bool manual_table = false;
+// PC 수동 모드 : 켜지면 모터 3개 모두 PC 명령으로만 움직인다.
+// 초음파(팔 따라가기, 손 정지)와 가변저항(진열대 속도)은 모터를 건드리지 않는다.
+bool manual = false;
 byte table_cmd = 0; // 수동 진열대 속도 (0 = 멈춤)
 int cds_angle = CDS_UP;
 
 void manual_off() {
-  manual_arm = manual_cds = manual_table = false;
+  manual = false;
 }
 
 bool servo_busy() {
@@ -418,11 +417,15 @@ void sonar_update() {
   last_sonar = millis();
   distance = read_distance();
 
-  // 팔 : 준비 단계면 측정 각도, 평소엔 손이 10 ~ 35cm 일 때 따라간다 (PC 수동이면 그대로)
+  // PC 수동 모드 : 거리만 재서 PC 에 알려 주고, 모터는 건드리지 않는다
+  if (manual) {
+    hand_stop = false;
+    return;
+  }
+
+  // 팔 : 준비 단계면 측정 각도, 평소엔 손이 10 ~ 35cm 일 때 따라간다
   int goal = arm_angle;
-  if (manual_arm) {
-    // PC 가 정한 각도 유지
-  } else if (stage == STAGE_READY) {
+  if (stage == STAGE_READY) {
     goal = ARM_MEASURE;
   } else if (distance >= 10 && distance <= 35) {
     goal = map(distance, 10, 35, ARM_LOW, ARM_HIGH);
@@ -490,7 +493,7 @@ void turntable_off() {
 void turntable_update() {
   // 가변저항 -> 속도.  출발할 수 있는 최소 듀티가 90 이라 90 ~ 255 로 (11차시)
   bool on;
-  if (manual_table) { // PC 수동 : PC 가 정한 속도 (0 = 멈춤)
+  if (manual) { // PC 수동 : PC 가 정한 속도만 (0 = 멈춤), 가변저항 무시
     duty = table_cmd;
     on = table_cmd > 0;
   } else {
@@ -500,7 +503,7 @@ void turntable_update() {
     // 경계에서 릴레이가 켜졌다 꺼졌다 하지 않게 한다
     on = turning ? (adc >= 30) : (adc >= 70);
   }
-  // 손 정지 · 준비 단계 정지는 수동일 때도 지킨다
+  // 손 정지는 자동일 때만 (수동이면 hand_stop 이 늘 false).  준비 단계에서는 늘 멈춘다
   bool want = on && !hand_stop && stage == STAGE_NORMAL;
 
   if (want && !turning) {
@@ -559,7 +562,7 @@ void send_status() {
   d[4] = cm & 0xFF;
   d[5] = (hand_stop ? FLAG_HAND : 0) | (overheat ? FLAG_OVERHEAT : 0) | (turning ? FLAG_RELAY : 0) |
          (cal_new ? FLAG_CAL_NEW : 0) |
-         ((manual_arm || manual_cds || manual_table) ? FLAG_MANUAL : 0);
+         (manual ? FLAG_MANUAL : 0);
   d[6] = stage;
   d[7] = arm_angle;
   d[8] = turning ? duty : 0;
@@ -649,6 +652,18 @@ bool check(byte len, bool need_ready) {
   return true;
 }
 
+// 모터 명령을 처음 받으면 수동 모드로.  진열대는 PC 가 돌리라고 할 때까지 멈춘다
+void manual_on() {
+  if (!manual) {
+    manual = true;
+    table_cmd = 0;
+    if (hand_stop) {
+      hand_stop = false;
+      send_event(EVT_HAND_CLEAR);
+    }
+  }
+}
+
 void run_command() {
   switch (command) {
   case CMD_PING:
@@ -720,7 +735,7 @@ void run_command() {
       break;
     }
     send_ack(command);
-    manual_arm = true;
+    manual_on();
     arm_angle = data[0];
     servo_move(servo_arm, SERVO_ARM_PIN, arm_angle);
     break;
@@ -734,7 +749,7 @@ void run_command() {
       break;
     }
     send_ack(command);
-    manual_cds = true;
+    manual_on();
     cds_angle = data[0];
     servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
     break;
@@ -752,7 +767,7 @@ void run_command() {
       break;
     }
     send_ack(command);
-    manual_table = true;
+    manual_on();
     table_cmd = data[0];
     break;
 
