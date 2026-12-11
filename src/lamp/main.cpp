@@ -8,6 +8,8 @@
   SW2 : 측정 (준비 단계에서, 원뿔 통 · 슬리브를 끼운 뒤)
   SW3 : 보정 (준비 단계에서. 1번째 빈 받침대 = 검정, 2번째 흰 종이 = 흰색)
         -> PC 에 나온 값을 아래 "3. 보정 기준값" 에 옮겨 적는다
+  PC  : 위 버튼과 같은 일 + 모터 수동 조작 (팔 · 조도센서 서보, 진열대).  "자동으로" 를 누르거나
+        측정 준비 · 복귀를 하면 다시 초음파 · 가변저항이 움직인다
 
   핀
     NeoPixel A4   조도센서 A3   가변저항 A1   부저 A2   서보1 A0   서보2 D4
@@ -156,6 +158,17 @@ void servo_move(Servo &s, int pin, int angle) {
   }
   s.write(angle);
   servo_moved = millis();
+}
+
+// PC 수동 조작 : true 인 모터는 초음파 · 가변저항 대신 PC 가 정한 값으로 움직인다
+bool manual_arm = false;
+bool manual_cds = false;
+bool manual_table = false;
+byte table_cmd = 0; // 수동 진열대 속도 (0 = 멈춤)
+int cds_angle = CDS_UP;
+
+void manual_off() {
+  manual_arm = manual_cds = manual_table = false;
 }
 
 bool servo_busy() {
@@ -363,14 +376,18 @@ byte stage = STAGE_NORMAL;
 void prepare() { // 측정 준비 : 진열대는 turntable_update 가 멈춘다
   stage = STAGE_READY;
   cal_next = 0;
-  servo_move(servo_cds, SERVO_CDS_PIN, CDS_DOWN); // 조도센서 내림
+  manual_off(); // 측정 자세는 정해진 각도로
+  cds_angle = CDS_DOWN;
+  servo_move(servo_cds, SERVO_CDS_PIN, cds_angle); // 조도센서 내림
   send_event(EVT_READY);
   play(SOUND_STEP, 120);
 }
 
 void finish() { // 평소로 (통 · 슬리브를 뺀 뒤)
   stage = STAGE_NORMAL;
-  servo_move(servo_cds, SERVO_CDS_PIN, CDS_UP); // 조도센서를 링 높이로
+  manual_off();
+  cds_angle = CDS_UP;
+  servo_move(servo_cds, SERVO_CDS_PIN, cds_angle); // 조도센서를 링 높이로
   send_event(EVT_NORMAL);
   play(SOUND_STEP, 120);
 }
@@ -401,9 +418,11 @@ void sonar_update() {
   last_sonar = millis();
   distance = read_distance();
 
-  // 팔 : 준비 단계면 측정 각도, 평소엔 손이 10 ~ 35cm 일 때 따라간다
+  // 팔 : 준비 단계면 측정 각도, 평소엔 손이 10 ~ 35cm 일 때 따라간다 (PC 수동이면 그대로)
   int goal = arm_angle;
-  if (stage == STAGE_READY) {
+  if (manual_arm) {
+    // PC 가 정한 각도 유지
+  } else if (stage == STAGE_READY) {
     goal = ARM_MEASURE;
   } else if (distance >= 10 && distance <= 35) {
     goal = map(distance, 10, 35, ARM_LOW, ARM_HIGH);
@@ -470,13 +489,19 @@ void turntable_off() {
 
 void turntable_update() {
   // 가변저항 -> 속도.  출발할 수 있는 최소 듀티가 90 이라 90 ~ 255 로 (11차시)
-  int adc = analogRead(POT_PIN);
-  duty = map(adc, 0, 1023, 90, 255);
-
-  // 가변저항을 거의 끝까지 내리면 끔.  켜는 기준(70)과 끄는 기준(30)을 다르게 해서
-  // 경계에서 릴레이가 켜졌다 꺼졌다 하지 않게 한다
-  bool pot_on = turning ? (adc >= 30) : (adc >= 70);
-  bool want = pot_on && !hand_stop && stage == STAGE_NORMAL;
+  bool on;
+  if (manual_table) { // PC 수동 : PC 가 정한 속도 (0 = 멈춤)
+    duty = table_cmd;
+    on = table_cmd > 0;
+  } else {
+    int adc = analogRead(POT_PIN);
+    duty = map(adc, 0, 1023, 90, 255);
+    // 가변저항을 거의 끝까지 내리면 끔.  켜는 기준(70)과 끄는 기준(30)을 다르게 해서
+    // 경계에서 릴레이가 켜졌다 꺼졌다 하지 않게 한다
+    on = turning ? (adc >= 30) : (adc >= 70);
+  }
+  // 손 정지 · 준비 단계 정지는 수동일 때도 지킨다
+  bool want = on && !hand_stop && stage == STAGE_NORMAL;
 
   if (want && !turning) {
     turntable_on();
@@ -521,7 +546,7 @@ void dht_update() {
 // =============================================================
 //  14. UART 받기 + 명령 실행                          (5차시)
 // =============================================================
-// 1초마다 보내는 상태 (14바이트, docs/protocol.md 의 표)
+// 1초마다 보내는 상태 (15바이트, docs/protocol.md 의 표)
 void send_status() {
   byte d[STATUS_LEN];
   int t10 = isnan(temp_c) ? (int)0x8000 : (int)(temp_c * 10);
@@ -533,7 +558,8 @@ void send_status() {
   d[3] = cm >> 8;
   d[4] = cm & 0xFF;
   d[5] = (hand_stop ? FLAG_HAND : 0) | (overheat ? FLAG_OVERHEAT : 0) | (turning ? FLAG_RELAY : 0) |
-         (cal_new ? FLAG_CAL_NEW : 0);
+         (cal_new ? FLAG_CAL_NEW : 0) |
+         ((manual_arm || manual_cds || manual_table) ? FLAG_MANUAL : 0);
   d[6] = stage;
   d[7] = arm_angle;
   d[8] = turning ? duty : 0;
@@ -541,6 +567,7 @@ void send_status() {
   for (byte i = 0; i < 4; i++) {
     d[10 + i] = target[i];
   }
+  d[14] = cds_angle;
   send_packet(RSP_STATUS, d, STATUS_LEN);
 }
 
@@ -683,6 +710,61 @@ void run_command() {
     lamp_changed = true;
     break;
 
+  // ── 모터 수동 조작 : 기구가 다치지 않게 "2. 설정값" 의 각도 범위 안에서만 ──
+  case CMD_SET_ARM:
+    if (!check(1, false)) {
+      break;
+    }
+    if (data[0] < min(ARM_MEASURE, ARM_LOW) || data[0] > ARM_HIGH) {
+      send_error(ERR_VALUE);
+      break;
+    }
+    send_ack(command);
+    manual_arm = true;
+    arm_angle = data[0];
+    servo_move(servo_arm, SERVO_ARM_PIN, arm_angle);
+    break;
+
+  case CMD_SET_CDS:
+    if (!check(1, false)) {
+      break;
+    }
+    if (data[0] < min(CDS_UP, CDS_DOWN) || data[0] > max(CDS_UP, CDS_DOWN)) {
+      send_error(ERR_VALUE);
+      break;
+    }
+    send_ack(command);
+    manual_cds = true;
+    cds_angle = data[0];
+    servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
+    break;
+
+  case CMD_SET_TABLE: // 0 = 멈춤, 90 ~ 255 = 속도
+    if (!check(1, false)) {
+      break;
+    }
+    if (data[0] != 0 && data[0] < 90) {
+      send_error(ERR_VALUE);
+      break;
+    }
+    if (data[0] != 0 && stage != STAGE_NORMAL) { // 측정 중에는 돌리지 않는다
+      send_error(ERR_STAGE);
+      break;
+    }
+    send_ack(command);
+    manual_table = true;
+    table_cmd = data[0];
+    break;
+
+  case CMD_AUTO: // 수동을 풀고 원래 자리로 (팔은 다음 초음파 측정 때 따라간다)
+    if (check(0, false)) {
+      send_ack(command);
+      manual_off();
+      cds_angle = (stage == STAGE_READY) ? CDS_DOWN : CDS_UP;
+      servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
+    }
+    break;
+
   default:
     send_error(ERR_CMD);
   }
@@ -745,7 +827,7 @@ void setup() {
 
   ring.begin();
   dht.begin();
-  servo_move(servo_cds, SERVO_CDS_PIN, CDS_UP);
+  servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
   servo_move(servo_arm, SERVO_ARM_PIN, arm_angle);
   set_lamp(target);
 }

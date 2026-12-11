@@ -50,13 +50,20 @@ parser.feed([0x02, 0x40, 17], 2000);
 check('len too big', errs[0] === 'LEN 너무 큼: 17');
 
 // 8. STATUS 해석
-const st = P.decodeStatus([0x00, 0xF5, 45, 0x00, 0x32, 0x05, 1, 120, 150, 200, 10, 20, 30, 0]);
+const st = P.decodeStatus([0x00, 0xF5, 45, 0x00, 0x32, 0x15, 1, 120, 150, 200, 10, 20, 30, 0, 160]);
 check('status', st.temp === 24.5 && st.humi === 45 && st.cm === 50 && st.ready && st.arm === 120 &&
   st.duty === 150 && st.bright === 200 && (st.flags & P.FLAG.RELAY) && st.target.join() === '10,20,30,0');
-const st2 = P.decodeStatus([0x80, 0x00, 255, 0xFF, 0xFF, 0, 0, 90, 0, 200, 0, 0, 0, 0]);
-check('status none', st2.temp === null && st2.humi === null && st2.cm === null && !st2.ready);
-const st3 = P.decodeStatus([0xFF, 0xCE, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+check('status cds/manual', st.cds === 160 && (st.flags & P.FLAG.MANUAL));
+const st2 = P.decodeStatus([0x80, 0x00, 255, 0xFF, 0xFF, 0, 0, 90, 0, 200, 0, 0, 0, 0, 20]);
+check('status none', st2.temp === null && st2.humi === null && st2.cm === null && !st2.ready &&
+  !(st2.flags & P.FLAG.MANUAL));
+const st3 = P.decodeStatus([0xFF, 0xCE, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 check('status minus', st3.temp === -5);
+
+// 10. 모터 명령 패킷
+check('set arm', P.hex(P.build(P.CMD.SET_ARM, [120])) === '02 17 01 78 90 03');
+check('set table stop', P.hex(P.build(P.CMD.SET_TABLE, [0])) === '02 19 01 00 1A 03');
+check('auto', P.hex(P.build(P.CMD.AUTO)) === '02 1A 00 1A 03');
 
 // 9. CAL · RESULT 해석
 const cl = P.decodeCal([1, 0x01, 0x2C, 0x00, 0xFA, 0x00, 0x05]);

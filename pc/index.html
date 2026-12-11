@@ -51,6 +51,7 @@
     <table>
       <tr><td>단계</td><td id="sStage">-</td></tr>
       <tr><td>팔 각도</td><td id="sArm">-</td></tr>
+      <tr><td>조도센서 높이 각도</td><td id="sCds">-</td></tr>
       <tr><td>온도 / 습도</td><td id="sTemp">-</td></tr>
       <tr><td>초음파 거리</td><td id="sDist">-</td></tr>
       <tr><td>진열대 속도</td><td id="sDuty">-</td></tr>
@@ -91,7 +92,25 @@
     <div class="row">밝기 <input type="range" id="bright" min="10" max="255" value="200">
       <span id="brightV">200</span> <button data-need id="btnBright">보내기</button>
     </div>
-    <p style="color:var(--sub)">진열대 속도는 가변저항, 팔은 초음파 앞 손 거리(10 ~ 35cm)로 움직인다.</p>
+    <p style="color:var(--sub)">평소엔 진열대 속도는 가변저항, 팔은 초음파 앞 손 거리(10 ~ 35cm)로 움직인다.
+      "모터 직접 조작" 에서 보내면 그 모터만 PC 가 정한 값으로 바뀐다.</p>
+  </section>
+
+  <section class="card">
+    <h2>모터 직접 조작</h2>
+    <div class="row">팔 <input type="range" id="arm">
+      <span id="armV"></span>° <button data-need id="btnArm">보내기</button>
+    </div>
+    <div class="row">조도센서 높이 <input type="range" id="cds">
+      <span id="cdsV"></span>° <button data-need id="btnCds">보내기</button>
+    </div>
+    <div class="row">진열대 <input type="range" id="table" max="255">
+      <span id="tableV"></span> <button data-need class="primary" id="btnTable">돌리기</button>
+      <button data-need id="btnTableStop">멈추기</button>
+    </div>
+    <div class="row"><button data-need id="btnAuto">자동으로 (초음파 · 가변저항)</button></div>
+    <p style="color:var(--sub)">보낸 모터는 "자동으로" 를 누르거나 측정 준비 · 복귀를 할 때까지 PC 값을 따른다.
+      손이 10cm 안에 오거나 측정 준비 단계면 진열대는 수동이어도 멈춘다.</p>
   </section>
 
   <section class="card wide">
@@ -197,7 +216,9 @@ function rgbwCss(c) { // W 는 흰색을 더한 것으로 화면에 근사
 
 function showStatus(s) {
   $('sStage').textContent = s.ready ? '측정 준비 (원뿔 통 · 슬리브 장착)' : '평소 (무드등)';
-  $('sArm').textContent = s.arm + '° ' + (s.ready ? '(측정 각도)' : '(손 따라가기)');
+  const manual = s.flags & P.FLAG.MANUAL;
+  $('sArm').textContent = s.arm + '° ' + (manual ? '' : s.ready ? '(측정 각도)' : '(손 따라가기)');
+  $('sCds').textContent = s.cds + '°';
   $('sTemp').textContent = (s.temp === null ? '읽기 실패' : s.temp.toFixed(1) + ' ℃') + ' / ' +
                            (s.humi === null ? '-' : s.humi + ' %');
   $('sDist').textContent = s.cm === null ? '150cm 밖' : s.cm + ' cm';
@@ -210,7 +231,8 @@ function showStatus(s) {
   const F = P.FLAG, f = s.flags;
   const pill = (on, t, warn) => `<span class="pill ${on ? (warn ? 'warn' : 'on') : ''}">${t}</span>`;
   $('flags').innerHTML = pill(f & F.RELAY, '진열대 회전') + pill(f & F.HAND, '손 정지', 1) +
-    pill(f & F.OVERHEAT, '과열', 1) + pill(f & F.CAL_NEW, '새 보정값 (코드에 옮겨 적기)', 1);
+    pill(f & F.OVERHEAT, '과열', 1) + pill(f & F.CAL_NEW, '새 보정값 (코드에 옮겨 적기)', 1) +
+    pill(f & F.MANUAL, 'PC 수동 조작');
 }
 
 function showResult(r) {
@@ -320,6 +342,24 @@ $('btnColor').onclick = () => {
 };
 $('bright').oninput = () => ($('brightV').textContent = $('bright').value);
 $('btnBright').onclick = () => sendCmd(C.SET_BRIGHT, [+$('bright').value], '밝기 ' + $('bright').value);
+
+// 모터 직접 조작 : 슬라이더 범위는 펌웨어가 받는 범위와 같게 (protocol.js 의 LIMIT)
+function slider(id, min, max, value) {
+  const el = $(id);
+  el.min = min; el.max = max; el.value = value;
+  const show = () => ($(id + 'V').textContent = el.value);
+  el.oninput = show;
+  show();
+}
+const L = P.LIMIT;
+slider('arm', L.ARM_MIN, L.ARM_MAX, 120);
+slider('cds', L.CDS_MIN, L.CDS_MAX, L.CDS_MIN);
+slider('table', L.TABLE_MIN, 255, 150);
+$('btnArm').onclick = () => sendCmd(C.SET_ARM, [+$('arm').value], '팔 ' + $('arm').value + '°');
+$('btnCds').onclick = () => sendCmd(C.SET_CDS, [+$('cds').value], '조도센서 높이 ' + $('cds').value + '°');
+$('btnTable').onclick = () => sendCmd(C.SET_TABLE, [+$('table').value], '진열대 속도 ' + $('table').value);
+$('btnTableStop').onclick = () => sendCmd(C.SET_TABLE, [0], '진열대 멈춤');
+$('btnAuto').onclick = () => sendCmd(C.AUTO, [], '자동으로');
 
 // 오류 시험 : 일부러 틀린 패킷을 보내 보드가 ERROR 로 답하는지 본다
 $('tBadSum').onclick = () => { const b = P.build(C.CALIBRATE, [0]); b[4] ^= 0x55; rawSend(b, '체크섬 틀림 → ERROR 3 기대'); };

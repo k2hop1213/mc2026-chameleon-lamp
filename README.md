@@ -47,7 +47,7 @@ PC 프로그램 : `pc/index.html` 을 **Chrome 또는 Edge** 로 열고 "보드 
 
 | 요구사항 | 이 프로젝트 |
 |---|---|
-| UART PC 연동 (양방향, 자체 프로토콜, 명세서) | UNO → PC : STATUS 1초마다, RESULT, CAL, EVENT, ACK / ERROR. PC → UNO : 명령 7개. [docs/protocol.md](docs/protocol.md) |
+| UART PC 연동 (양방향, 자체 프로토콜, 명세서) | UNO → PC : STATUS 1초마다, RESULT, CAL, EVENT, ACK / ERROR. PC → UNO : 명령 11개 (모터 수동 조작 포함). [docs/protocol.md](docs/protocol.md) |
 | PC 프로그램 | [pc/index.html](pc/index.html) 전용 제어판 : 상태판, 버튼, 측정 기록, 통신 기록, 재전송, 오류 시험 |
 | 입력 2종 이상 | 조도센서, 초음파, DHT22, 가변저항, 스위치 (5종) |
 | 출력 · 구동 2종 이상 | NeoPixel, 서보 2개, DC 모터 + TB6612, 릴레이, 부저, LED (6종) |
