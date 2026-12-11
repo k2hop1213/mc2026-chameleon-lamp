@@ -22,7 +22,7 @@ const byte CMD_CALIBRATE = 0x14;  // LEN 1  0 검정 (SW3) / 1 흰색 (SW2) -> A
 const byte CMD_SET_COLOR = 0x15;  // LEN 4  R G B W
 const byte CMD_SET_BRIGHT = 0x16; // LEN 1  무드등 밝기 10 ~ 255
 const byte CMD_SET_ARM = 0x17;    // LEN 1  팔 각도 (수동)          ARM_MIN ~ ARM_MAX
-const byte CMD_SET_CDS = 0x18;    // LEN 1  조도센서 높이 각도 (수동) CDS_UP ~ CDS_DOWN
+const byte CMD_SET_CDS = 0x18;    // LEN 1  조도센서 높이 각도 (수동) CDS_DOWN ~ CDS_UP
 const byte CMD_SET_TABLE = 0x19;  // LEN 1  진열대 속도 (수동)  0 = 멈춤, 90 ~ 255
 const byte CMD_AUTO = 0x1A;       // LEN 0  수동을 풀고 자동으로 (초음파 · 가변저항)
 
@@ -61,7 +61,7 @@ const byte EVT_SW1 = 1;        // SW1 눌림
 const byte EVT_SW2 = 2;        // SW2 눌림
 const byte EVT_SW3 = 3;        // SW3 눌림
 const byte EVT_ARM_DOWN = 4;   // 팔 65도로 내림 (손 감지, 측정 전)
-const byte EVT_ARM_UP = 5;     // 팔 끝까지 올림 (손 감지)
+const byte EVT_ARM_UP = 5;     // 팔 끝까지 올림 (측정 끝, 손 감지)
 const byte EVT_CAL_OK = 6;     // 보정 성공
 const byte EVT_CAL_FAIL = 7;   // 보정 실패 (흰색이 검정과 거의 같음)
 const byte EVT_HAND_STOP = 8;  // 손 -> 진열대 정지

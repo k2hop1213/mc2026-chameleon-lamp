@@ -68,7 +68,7 @@
       <button data-need id="btnPing">PING</button>
     </div>
     <div style="color:var(--sub);margin:4px 0 8px">처음이면 빈 받침대로 SW3, 흰 종이로 SW2 를 먼저 한다.
-      그다음 물건을 올리고 SW1. 팔이 65도가 아니면 먼저 내려와 빛을 막는다. 끝나도 팔은 그대로.</div>
+      그다음 물건을 올리고 SW1. 팔이 65도가 아니면 먼저 내려와 빛을 막고, 끝나면 끝까지 (0도) 올라간다.</div>
     <table>
       <tr><td>원시값 R / G / B</td><td id="rRaw">-</td></tr>
       <tr><td>무드등 RGBW</td><td id="rRgbw">-</td></tr>
@@ -344,7 +344,7 @@ function slider(id, min, max, value) {
 }
 const L = P.LIMIT;
 slider('arm', L.ARM_MIN, L.ARM_MAX, 45);
-slider('cds', L.CDS_MIN, L.CDS_MAX, L.CDS_MIN);
+slider('cds', L.CDS_MIN, L.CDS_MAX, L.CDS_MAX); // 160 = 올림, 20 = 내림
 slider('table', L.TABLE_MIN, 255, 150);
 $('btnArm').onclick = () => sendCmd(C.SET_ARM, [+$('arm').value], '팔 ' + $('arm').value + '°');
 $('btnCds').onclick = () => sendCmd(C.SET_CDS, [+$('cds').value], '조도센서 높이 ' + $('cds').value + '°');

@@ -54,7 +54,7 @@ WAIT_STX ─0x02─→ GET_CMD ─→ GET_LEN ─┬─ LEN=0 ──────
  MEASURE (SW1) · CALIBRATE 1 (SW2, 흰 종이) · CALIBRATE 0 (SW3, 빈 받침대)
    → 진열대 멈춤, 조도센서 내림. 팔이 65도가 아니면 65도로 (EVENT 4)
    → 링 끔 / 빨강 / 초록 / 파랑으로 재기
-   → 조도센서 올림 (팔은 그대로)
+   → 팔 0도 (끝까지) · 조도센서 올림 (EVENT 5)
    → RESULT 또는 CAL
 ```
 
@@ -76,7 +76,7 @@ WAIT_STX ─0x02─→ GET_CMD ─→ GET_LEN ─┬─ LEN=0 ──────
 | 0x15 | SET_COLOR | 4 | R, G, B, W (각 0 ~ 255) | ACK 0x95 |
 | 0x16 | SET_BRIGHT | 1 | 무드등 밝기 10 ~ 255 | ACK 0x96 |
 | 0x17 | SET_ARM | 1 | 팔 각도 0 ~ 65 (`ARM_MIN` ~ `ARM_MAX`, 작을수록 머리가 올라감, 65 = 측정 각도) | ACK 0x97. 수동 모드가 된다 |
-| 0x18 | SET_CDS | 1 | 조도센서 높이 각도 20 ~ 160 (`CDS_UP` ~ `CDS_DOWN`) | ACK 0x98. 수동 모드가 된다 |
+| 0x18 | SET_CDS | 1 | 조도센서 높이 각도 20 ~ 160 (20 = `CDS_DOWN` 내림, 160 = `CDS_UP` 올림) | ACK 0x98. 수동 모드가 된다 |
 | 0x19 | SET_TABLE | 1 | 진열대 속도 0 = 멈춤, 90 ~ 255 | ACK 0x99. 수동 모드가 된다 |
 | 0x1A | AUTO | 0 | | ACK 0x9A. 수동 모드를 풀고 초음파 · 가변저항으로, 조도센서는 링 높이로 |
 
