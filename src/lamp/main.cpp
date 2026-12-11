@@ -196,6 +196,13 @@ void servo_rest() {
   }
 }
 
+// 서보가 자리를 잡을 때까지 기다림 (동작을 하나씩 나눠 보이게)
+void servo_wait() {
+  while (servo_busy()) {
+    servo_rest();
+  }
+}
+
 // =============================================================
 //  7. 부저 : tone()                                (6차시)
 // =============================================================
@@ -456,27 +463,24 @@ void pose_measure() {
   if (turning) {
     turntable_off();
   }
-  bool arm_moved = (arm_angle != ARM_MEASURE);
-  if (arm_moved) {
+  if (arm_angle != ARM_MEASURE) { // 1) 팔 먼저
     arm_move(ARM_MEASURE);
     send_event(EVT_ARM_DOWN);
-  }
-  cds_angle = CDS_DOWN;
-  servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
-  while (servo_busy()) { // 서보가 자리를 잡을 때까지
-    servo_rest();
-  }
-  if (arm_moved) {
+    servo_wait();
     delay(ARM_SETTLE_MS); // 머리가 흔들림을 멈출 때까지
   }
+  cds_angle = CDS_DOWN; // 2) 그다음 조도센서
+  servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
+  servo_wait();
 }
 
 // 측정이 끝나면 팔을 끝까지 올리고 조도센서도 링 높이로
 void pose_end() {
-  arm_move(ARM_UP);
-  cds_angle = CDS_UP;
-  servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
+  arm_move(ARM_UP); // 1) 팔 먼저
   send_event(EVT_ARM_UP);
+  servo_wait();
+  cds_angle = CDS_UP; // 2) 그다음 조도센서
+  servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
 }
 
 // 재서 무드등을 그 색으로.  PC 로 RESULT (물체가 없으면 ERROR 8)
