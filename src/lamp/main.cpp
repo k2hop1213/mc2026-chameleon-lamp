@@ -62,9 +62,8 @@ Servo servo_arm; // 서보2
 //  2. 설정값 (테스트 후 고친다)
 // =============================================================
 const int MEASURE_LEVEL = 200;  // 측정할 때 링 밝기
-const int SETTLE_MS = 1000;     // 색을 바꾸고 읽기까지 (테스트 코드 SW2 로 정한다)
+const int SETTLE_MS = 300;      // 색을 바꾸고 읽기까지 (테스트 코드 SW2 로 정한다)
 const float EMPTY_TOTAL = 0.15; // 세 값 합이 이보다 작으면 물체 없음
-const float GRAY_SAT = 0.15;    // 세 값 차이가 이보다 작으면 무채색 (흰 조명)
 
 const int CDS_UP = 20;      // 서보1 : 조도센서가 링 면 높이
 const int CDS_DOWN = 160;   // 서보1 : 링 면 8mm 아래
@@ -272,30 +271,24 @@ void measure(int out[3]) {
   lamp_changed = true; // 측정이 끝나면 무드등을 다시 켠다
 }
 
-// 잰 값 -> 무드등 색.  물체가 없으면 false
+// 잰 값 -> 무드등 색.  물체가 없으면 false  (테스트 코드와 같은 방법)
 //   1. 검정 = 0, 흰색 = 1 로 맞춘다
-//   2. 세 값이 비슷하면 흰 조명, 아니면 가장 큰 값을 255 로 맞춘다
+//   2. 그 비율 그대로, 가장 큰 값이 255 가 되게만 늘린다
 bool to_color(const int raw[3], byte rgbw[4]) {
   float n[3];
   for (byte c = 0; c < 3; c++) {
     int span = max(white_ref[c] - black_ref[c], 1);
-    n[c] = constrain((float)(raw[c] - black_ref[c]) / span, 0.0, 1.0);
+    n[c] = constrain((float)(raw[c] - black_ref[c]) / span, 0.0, 1.5);
   }
 
-  float mx = max(n[0], max(n[1], n[2]));
-  float mn = min(n[0], min(n[1], n[2]));
   if (n[0] + n[1] + n[2] < EMPTY_TOTAL) {
     return false;
   }
-  if ((mx - mn) / mx < GRAY_SAT) {
-    rgbw[0] = rgbw[1] = rgbw[2] = 0;
-    rgbw[3] = 255;
-  } else {
-    for (byte c = 0; c < 3; c++) {
-      rgbw[c] = n[c] / mx * 255;
-    }
-    rgbw[3] = 0;
+  float mx = max(n[0], max(n[1], n[2]));
+  for (byte c = 0; c < 3; c++) {
+    rgbw[c] = n[c] / mx * 255;
   }
+  rgbw[3] = 0;
   return true;
 }
 
@@ -341,7 +334,7 @@ void calibrate(byte kind) { // 0 : 빈 받침대 (검정), 1 : 흰 종이 (흰�
 
   if (kind == 1) { // 흰색이 검정과 거의 같으면 실패 (종이가 없거나 빛이 샘)
     for (byte c = 0; c < 3; c++) {
-      if (v[c] - black_ref[c] < 20) {
+      if (v[c] - black_ref[c] < 10) {
         send_event(EVT_CAL_FAIL);
         play(SOUND_FAIL, 400);
         return;
@@ -652,7 +645,7 @@ void run_command() {
     }
     break;
 
-  case CMD_MEASURE: // 응답을 먼저 보내고 측정 (약 7초)
+  case CMD_MEASURE: // 응답을 먼저 보내고 측정 (약 2초)
     if (check(0, true)) {
       send_ack(command);
       copy_color();
