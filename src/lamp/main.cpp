@@ -199,7 +199,7 @@ void servo_rest() {
 //  7. 부저 : tone()                                (6차시)
 // =============================================================
 const unsigned int SOUND_OK = 1047;  // 성공 (높은 도)
-const unsigned int SOUND_STEP = 784; // 단계 바뀜 (솔)
+const unsigned int SOUND_STEP = 784; // 팔 올림 · 내림 (솔)
 const unsigned int SOUND_FAIL = 220; // 실패 · 경고 (낮은 라)
 
 unsigned long sound_end = 0;

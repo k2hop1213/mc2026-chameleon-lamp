@@ -1660,8 +1660,8 @@
 <text x="654" y="806" font-size="10.5"  fill="#333" text-anchor="start">• 조도센서는 링 가운데로 (5차시 회로 그대로)</text>
 <text x="654" y="824" font-size="10.5"  fill="#333" text-anchor="start">• 켤 때 USB → 어댑터, 끌 때 어댑터 먼저</text>
 <text x="654" y="842" font-size="10.5"  fill="#333" text-anchor="start">• D0 · D1 은 비운다 (USB 로 PC 와 UART)</text>
-<text x="654" y="860" font-size="10.5"  fill="#333" text-anchor="start">• SW1 준비 ↔ 복귀, SW2 측정, SW3 보정</text>
-<text x="654" y="878" font-size="10.5"  fill="#333" text-anchor="start">• 가변저항 = 진열대 속도, 초음파 = 손 거리</text>
+<text x="654" y="860" font-size="10.5"  fill="#333" text-anchor="start">• SW1 측정, SW2 흰 기준, SW3 빈 받침대</text>
+<text x="654" y="878" font-size="10.5"  fill="#333" text-anchor="start">• 가변저항 = 진열대 속도, 초음파 = 손을 대면 팔 올림 ↔ 내림</text>
 <rect x="125" y="895" width="935" height="80" rx="8" fill="#f3f1ea" stroke="#cfc8b8" stroke-width="1.5"/>
 <line x1="150" y1="925" x2="1050" y2="925" stroke="#1e64c8" stroke-width="1.6"/>
 <line x1="150" y1="965" x2="1050" y2="965" stroke="#d32f2f" stroke-width="1.6"/>
