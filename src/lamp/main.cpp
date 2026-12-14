@@ -86,13 +86,20 @@ const int ARM_SETTLE_MS = 500; // 팔이 내려온 뒤 흔들림이 멎을 때�
 const int ARM_SWEEP_MS = 12;   // 측정 자세로 들어가고 나올 때 팔이 1도 움직이는 시간 (65도 약 0.8초)
 const int CDS_SWEEP_MS = 5;    // 같은 때 조도센서가 1도 움직이는 시간 (140도 약 0.7초)
                                // 한 번에 확 움직이면 그 충격에 차광 슬리브가 빠진다
-                               // 한 번에 확 움직이면 그 충격에 차광 슬리브가 빠진다
 const int ARM_STEP = 2;        // 손을 대고 있는 동안 0.1초마다 움직이는 각도 (0 -> 65 약 3초)
 
-const int TABLE_DUTY = 150;   // 진열대 속도 (90 ~ 255, 90 보다 낮으면 출발 못 함)
+const int TABLE_DUTY = 150;   // 진열대 속도 (TABLE_MIN ~ 255)
+const int TABLE_MIN = 90;     // 이보다 낮으면 모터가 출발 못 함 -> PC 속도 명령은 0 (멈춤) 또는 90 ~ 255 만
+const int BRIGHT_MIN = 10;    // PC 로 정하는 밝기의 최소 (너무 어두우면 꺼진 것처럼 보인다)
 const int HAND_STOP_CM = 10;  // 손이 이보다 가까우면 팔이 조금씩 움직임 + 진열대 정지
 const int HAND_CLEAR_CM = 15; // 이보다 멀어지면 다시 회전
 const float OVERHEAT_C = 40.0; // 이보다 뜨거우면 밝기 절반
+
+// 센서 값이 이 범위 밖이면 고장 (선 빠짐 · 잘못된 값) 으로 보고 쓰지 않는다
+const int CDS_ADC_LOW = 5;     // 조도센서 : 모든 값이 이보다 작으면 선 빠짐 (A3 가 10kΩ 로 GND 에 붙음)
+const int CDS_ADC_HIGH = 1018; // 조도센서 : 이보다 크면 포화 (센서 쪽 단락, 너무 밝음)
+const int CAL_MIN_GAP = 10;    // 흰색 보정 : 흰색 - 검정이 이보다 작으면 실패
+const float DHT_T_MIN = -40.0, DHT_T_MAX = 80.0; // DHT22 측정 범위 (데이터시트) 밖이면 읽기 실패로
 
 // =============================================================
 //  3. 보정 기준값  (PC 의 "보정 값" 칸을 보고 옮겨 적는다)
@@ -359,28 +366,40 @@ void ring_fill(byte r, byte g, byte b) {
 }
 
 // 끔 -> R -> 끔 -> G -> 끔 -> B -> 끔.  각 색 값에서 앞뒤 "끔" 의 평균(주변광)을 뺀다
-void measure(int out[3]) {
+// 읽은 값 7개가 모두 CDS_ADC_LOW 미만이거나 하나라도 CDS_ADC_HIGH 초과면 false (센서 이상)
+bool cds_ok(int v, int &hi) {
+  hi = max(hi, v);
+  return v <= CDS_ADC_HIGH;
+}
+
+bool measure(int out[3]) {
   while (servo_busy()) { // 서보가 자리를 잡을 때까지
     servo_rest();
   }
 
   int off[4];
+  int hi = 0;    // 읽은 값 중 가장 큰 값
+  bool ok = true;
   ring_fill(0, 0, 0);
   delay(SETTLE_MS);
   off[0] = read_cds();
+  ok &= cds_ok(off[0], hi);
 
   for (byte c = 0; c < 3; c++) {
     ring_fill(c == 0 ? MEASURE_LEVEL : 0, c == 1 ? MEASURE_LEVEL : 0, c == 2 ? MEASURE_LEVEL : 0);
     delay(SETTLE_MS);
     int lit = read_cds();
+    ok &= cds_ok(lit, hi);
 
     ring_fill(0, 0, 0);
     delay(SETTLE_MS);
     off[c + 1] = read_cds();
+    ok &= cds_ok(off[c + 1], hi);
 
     out[c] = max(lit - (off[c] + off[c + 1]) / 2, 0);
   }
   lamp_changed = true; // 측정이 끝나면 무드등을 다시 켠다
+  return ok && hi >= CDS_ADC_LOW;
 }
 
 // 잰 값 -> 무드등 색.  물체가 없으면 false  (테스트 코드와 같은 방법)
@@ -594,14 +613,20 @@ void pose_end() {
   cds_sweep(CDS_UP); // 2) 그다음 조도센서
 }
 
-// 재서 무드등을 그 색으로.  PC 로 RESULT (물체가 없으면 ERROR 8)
+// 재서 무드등을 그 색으로.  PC 로 RESULT (물체가 없으면 ERROR 8, 조도센서 이상이면 ERROR 9)
 void copy_color() {
   int raw[3];
   byte rgbw[4];
 
   pose_measure();
-  measure(raw);
+  bool ok = measure(raw);
   pose_end();
+
+  if (!ok) { // 무드등 색은 그대로
+    send_error(ERR_SENSOR);
+    play(SOUND_FAIL, 400);
+    return;
+  }
 
   if (!to_color(raw, rgbw)) {
     send_error(ERR_NO_OBJECT);
@@ -627,8 +652,15 @@ void copy_color() {
 void calibrate(byte kind) { // 0 : 빈 받침대 (검정), 1 : 흰 종이 (흰색)
   int v[3];
   pose_measure();
-  measure(v);
+  bool ok = measure(v);
   pose_end();
+
+  if (!ok) { // 조도센서 이상 : 보정 값을 바꾸지 않는다
+    send_error(ERR_SENSOR);
+    send_event(EVT_CAL_FAIL);
+    play(SOUND_FAIL, 400);
+    return;
+  }
 
   byte d[CAL_LEN] = {kind};
   for (byte c = 0; c < 3; c++) {
@@ -637,9 +669,12 @@ void calibrate(byte kind) { // 0 : 빈 받침대 (검정), 1 : 흰 종이 (흰�
   }
   send_packet(RSP_CAL, d, CAL_LEN);
 
-  if (kind == 1) { // 흰색이 검정과 거의 같으면 실패 (종이가 없거나 빛이 샘)
+  // 흰색은 검정보다 CAL_MIN_GAP 이상 밝아야 한다 (아니면 종이가 없거나 빛이 샘)
+  // 검정은 따로 막지 않는다 : 차광통을 바꾸면 검정이 옛 흰색보다 밝아질 수 있어, 막으면 다시 보정할 수 없다
+  // (그동안 흰색 - 검정이 0 이하여도 to_color 의 span 은 1 이상이라 0 으로 나누지 않는다)
+  if (kind == 1) {
     for (byte c = 0; c < 3; c++) {
-      if (v[c] - black_ref[c] < 10) {
+      if (v[c] - black_ref[c] < CAL_MIN_GAP) {
         send_event(EVT_CAL_FAIL);
         play(SOUND_FAIL, 400);
         return;
@@ -675,8 +710,8 @@ void dht_update() {
   wait_servo_gap();
   float t = dht.readTemperature();
   float h = dht.readHumidity();
-  if (isnan(t) || isnan(h)) {
-    return; // 읽기 실패 : 지난 값 유지
+  if (isnan(t) || isnan(h) || t < DHT_T_MIN || t > DHT_T_MAX || h < 0 || h > 100) {
+    return; // 읽기 실패 · 범위 밖 : 지난 값 유지
   }
   temp_c = t;
   humi = h;
@@ -813,7 +848,7 @@ void run_command() {
     }
     break;
 
-  case CMD_MEASURE: // 응답을 먼저 보내고 측정 (팔이 65도가 아니면 내림 -> 재기 -> 팔 올림, 약 3초)
+  case CMD_MEASURE: // 응답을 먼저 보내고 측정 (팔이 65도가 아니면 내림 -> 재기 -> 팔 올림, 약 5초)
     if (check(0)) {
       send_ack(command);
       copy_color();
@@ -843,7 +878,7 @@ void run_command() {
     if (!check(1)) {
       break;
     }
-    if (data[0] < 10) {
+    if (data[0] < BRIGHT_MIN) {
       send_error(ERR_VALUE);
       break;
     }
@@ -880,11 +915,11 @@ void run_command() {
     servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
     break;
 
-  case CMD_SET_TABLE: // 0 = 멈춤, 90 ~ 255 = 속도
+  case CMD_SET_TABLE: // 0 = 멈춤, TABLE_MIN (90) ~ 255 = 속도
     if (!check(1)) {
       break;
     }
-    if (data[0] != 0 && data[0] < 90) {
+    if (data[0] != 0 && data[0] < TABLE_MIN) {
       send_error(ERR_VALUE);
       break;
     }

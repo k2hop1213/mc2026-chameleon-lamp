@@ -71,5 +71,19 @@ check('cal', cl.kind === 1 && cl.rgb.join() === '300,250,5');
 const r = P.decodeResult([0x01, 0x2C, 0, 50, 0, 10, 255, 40, 0, 0]);
 check('result', r.raw.join() === '300,50,10' && r.rgbw.join() === '255,40,0,0');
 
+// 11. 보내기 전 범위 검사 (펌웨어 run_command 와 같은 규칙)
+const C = P.CMD;
+check('chk ok', P.checkCmd(C.SET_ARM, [65]) === null && P.checkCmd(C.SET_TABLE, [0]) === null && P.checkCmd(C.PING, []) === null);
+check('chk arm', P.checkCmd(C.SET_ARM, [66]) !== null);
+check('chk cds', P.checkCmd(C.SET_CDS, [19]) !== null && P.checkCmd(C.SET_CDS, [161]) !== null && P.checkCmd(C.SET_CDS, [20]) === null);
+check('chk table', P.checkCmd(C.SET_TABLE, [89]) !== null && P.checkCmd(C.SET_TABLE, [90]) === null);
+check('chk bright', P.checkCmd(C.SET_BRIGHT, [9]) !== null && P.checkCmd(C.SET_BRIGHT, [10]) === null);
+check('chk cal', P.checkCmd(C.CALIBRATE, [2]) !== null && P.checkCmd(C.CALIBRATE, [1]) === null);
+check('chk len', P.checkCmd(C.SET_COLOR, [1, 2, 3]) !== null && P.checkCmd(C.PING, [0]) !== null);
+check('chk byte', P.checkCmd(C.SET_COLOR, [1, 2, 3, 256]) !== null && P.checkCmd(C.SET_COLOR, [1, 2, 3, -1]) !== null && P.checkCmd(C.SET_COLOR, [1, 2, 3, 1.5]) !== null);
+check('chk cmd', P.checkCmd(0x7E, []) !== null);
+let threw = false; try { P.build(C.SET_ARM, [300]); } catch (e) { threw = true; }
+check('build rejects 300', threw);
+
 console.log(`ok ${ok}, fail ${fail}`);
 process.exit(fail ? 1 : 0);

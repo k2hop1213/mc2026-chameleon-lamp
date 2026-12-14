@@ -17,25 +17,28 @@
     FLAG: { HAND: 0x01, OVERHEAT: 0x02, RELAY: 0x04, CAL_NEW: 0x08, MANUAL: 0x10, TABLE_OFF: 0x20 },
 
     // 모터 수동 조작 범위 — src/lamp/main.cpp "2. 설정값" 과 같게 (바꾸면 여기도)
-    LIMIT: { ARM_MIN: 0, ARM_MAX: 65, CDS_MIN: 20, CDS_MAX: 160, TABLE_MIN: 90 },
+    LIMIT: { ARM_MIN: 0, ARM_MAX: 65, CDS_MIN: 20, CDS_MAX: 160, TABLE_MIN: 90, BRIGHT_MIN: 10 },
 
     ERR_TEXT: {
       1: 'LEN 이 너무 큼', 2: '끝 바이트가 ETX 아님', 3: '체크섬 틀림', 4: '패킷 도중 시간 초과',
       5: '없는 명령', 6: '명령에 맞지 않는 LEN', 7: '값 범위 밖', 8: '물체 없음 / 너무 어두움',
-      9: '지금 할 수 없음 (예전 단계 오류, 지금은 안 씀)',
+      9: '조도센서 값 이상 (선 빠짐 · 포화) → 결과를 쓰지 않음',
     },
     EVT_TEXT: {
       1: 'SW1 눌림', 2: 'SW2 눌림', 3: 'SW3 눌림', 4: '팔 65도로 내림',
-      5: '팔 끝까지 올림', 6: '보정 성공', 7: '보정 실패 (흰색이 검정과 거의 같음)',
+      5: '팔 끝까지 올림', 6: '보정 성공', 7: '보정 실패 (흰색이 검정과 거의 같음 또는 조도센서 이상)',
       8: '손 감지 → 진열대 정지, 손을 대고 있는 동안 팔이 움직임', 9: '손 뗌 → 팔 멈춤, 진열대 다시 회전', 10: '과열 → 밝기 절반',
       11: '진열대 버튼 → 켬', 12: '진열대 버튼 → 끔',
     },
   };
 
-  // 패킷 만들기
+  // 패킷 만들기 (CMD · DATA 는 0 ~ 255 정수만)
+  const isByte = (v) => Number.isInteger(v) && v >= 0 && v <= 255;
   P.build = function (cmd, data) {
     data = data || [];
+    if (!isByte(cmd)) throw new Error('CMD 는 0 ~ 255 정수 : ' + cmd);
     if (data.length > P.MAX_DATA) throw new Error('DATA 가 너무 김');
+    data.forEach((b, i) => { if (!isByte(b)) throw new Error(`DATA[${i}] 는 0 ~ 255 정수 : ${b}`); });
     let sum = (cmd + data.length) & 0xFF;
     for (const b of data) sum = (sum + b) & 0xFF;
     return Uint8Array.from([P.STX, cmd, data.length, ...data, sum, P.ETX]);
@@ -83,6 +86,26 @@
         }
       }
     };
+  };
+
+  // 보내기 전 검사 : 펌웨어 run_command 와 같은 규칙.  맞으면 null, 틀리면 이유 (보내지 않는다)
+  // 펌웨어도 같은 검사를 해서 ERROR 6 / 7 로 답한다 (PC 를 거치지 않은 패킷도 막는다)
+  const LEN = { 0x10: 0, 0x13: 0, 0x14: 1, 0x15: 4, 0x16: 1, 0x17: 1, 0x18: 1, 0x19: 1, 0x1A: 0 };
+  P.checkCmd = function (cmd, data) {
+    data = data || [];
+    const L = P.LIMIT, v = data[0];
+    if (!(cmd in LEN)) return '없는 명령 0x' + Number(cmd).toString(16);
+    if (data.length !== LEN[cmd]) return `DATA 는 ${LEN[cmd]}개여야 함 (${data.length}개)`;
+    const bad = data.findIndex((b) => !isByte(b));
+    if (bad >= 0) return `값 ${data[bad]} : 0 ~ 255 정수만`;
+    switch (cmd) {
+      case P.CMD.CALIBRATE: return v <= 1 ? null : '보정 종류는 0 (검정) 또는 1 (흰색)';
+      case P.CMD.SET_BRIGHT: return v >= L.BRIGHT_MIN ? null : `밝기는 ${L.BRIGHT_MIN} ~ 255`;
+      case P.CMD.SET_ARM: return v >= L.ARM_MIN && v <= L.ARM_MAX ? null : `팔 각도는 ${L.ARM_MIN} ~ ${L.ARM_MAX}`;
+      case P.CMD.SET_CDS: return v >= L.CDS_MIN && v <= L.CDS_MAX ? null : `조도센서 높이는 ${L.CDS_MIN} ~ ${L.CDS_MAX}`;
+      case P.CMD.SET_TABLE: return v === 0 || v >= L.TABLE_MIN ? null : `진열대 속도는 0 (멈춤) 또는 ${L.TABLE_MIN} ~ 255`;
+    }
+    return null;
   };
 
   const u16 = (d, i) => (d[i] << 8) | d[i + 1];

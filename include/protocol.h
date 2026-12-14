@@ -55,7 +55,7 @@ const byte ERR_CMD = 5;       // 없는 명령
 const byte ERR_DATA_LEN = 6;  // 명령과 LEN 이 안 맞음
 const byte ERR_VALUE = 7;     // 값 범위 밖
 const byte ERR_NO_OBJECT = 8; // 물체 없음
-const byte ERR_STAGE = 9;     // (지금은 쓰지 않음. 예전 "준비 단계" 오류)
+const byte ERR_SENSOR = 9;    // 조도센서 값 이상 (선 빠짐 · 포화) -> 측정 · 보정 결과를 쓰지 않음
 
 // 일어난 일 번호 (RSP_EVENT)
 const byte EVT_SW1 = 1;        // SW1 눌림

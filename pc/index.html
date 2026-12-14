@@ -120,6 +120,7 @@
       <button data-need id="tBadCmd">없는 명령</button>
       <button data-need id="tBadLen">LEN 틀림</button>
       <button data-need id="tBadVal">값 범위 밖</button>
+      <button data-need id="tBadArm">팔 100°</button>
       <button data-need id="tCut">잘린 패킷</button>
     </div>
     <div id="log"></div>
@@ -156,6 +157,8 @@ function rawSend(bytes, note) {
 function sendCmd(cmd, data, note) {
   if (!writer) { log('err', '보드가 연결되지 않았습니다'); return; }
   if (waiting) { log('err', '앞 명령의 응답을 기다리는 중입니다'); return; }
+  const why = P.checkCmd(cmd, data || []); // 범위 밖이면 보내지 않는다 (펌웨어도 ERROR 7 로 막음)
+  if (why) { log('err', '보내지 않음 : ' + note + ' → ' + why); return; }
   waiting = { cmd, bytes: P.build(cmd, data || []), note, tries: 0 };
   attempt();
 }
@@ -186,9 +189,15 @@ function onPacket(cmd, d) {
     log('rx', 'RX ' + P.hex(P.build(cmd, d)) + '   ' + describe(cmd, d));
   }
   replyArrived(cmd);
-  if (cmd === P.RSP.STATUS && d.length === P.STATUS_LEN) showStatus(P.decodeStatus(d));
-  if (cmd === P.RSP.RESULT && d.length === P.RESULT_LEN) showResult(P.decodeResult(d));
-  if (cmd === P.RSP.CAL && d.length === P.CAL_LEN) showCal(P.decodeCal(d));
+  // 받은 패킷도 길이가 맞을 때만 해석 (틀리면 버리고 기록)
+  const want = { [P.RSP.STATUS]: P.STATUS_LEN, [P.RSP.RESULT]: P.RESULT_LEN, [P.RSP.CAL]: P.CAL_LEN };
+  if (cmd in want && d.length !== want[cmd]) {
+    log('err', `길이가 틀린 패킷 버림 : 0x${cmd.toString(16)} LEN ${d.length} (기대 ${want[cmd]})`);
+    return;
+  }
+  if (cmd === P.RSP.STATUS) showStatus(P.decodeStatus(d));
+  if (cmd === P.RSP.RESULT) showResult(P.decodeResult(d));
+  if (cmd === P.RSP.CAL) showCal(P.decodeCal(d));
 }
 
 function describe(cmd, d) {
@@ -322,8 +331,8 @@ $('btnBlack').onclick = () => sendCmd(C.CALIBRATE, [0], '빈 받침대 (검정)'
 $('btnPing').onclick = () => sendCmd(C.PING, [], 'PING');
 
 $('btnColor').onclick = () => {
-  const w = Number($('pickW').value);
-  if (!Number.isInteger(w) || w < 0 || w > 255) { // 입력 검사 : 틀리면 보내지 않는다
+  const w = Number($('pickW').value === '' ? NaN : $('pickW').value);
+  if (!Number.isInteger(w) || w < 0 || w > 255) { // 입력 검사 : 틀리면 보내지 않는다 (빈칸, 소수, 음수, 256 이상)
     log('err', 'W 는 0 ~ 255 정수여야 합니다 (입력 ' + $('pickW').value + ')');
     return;
   }
@@ -357,6 +366,7 @@ $('tBadSum').onclick = () => { const b = P.build(C.CALIBRATE, [0]); b[4] ^= 0x55
 $('tBadCmd').onclick = () => rawSend(P.build(0x7E), '없는 명령 → ERROR 5 기대');
 $('tBadLen').onclick = () => rawSend(P.build(C.SET_BRIGHT, [100, 1]), 'LEN 틀림 → ERROR 6 기대');
 $('tBadVal').onclick = () => rawSend(P.build(C.SET_BRIGHT, [3]), '밝기 3 (10 미만) → ERROR 7 기대');
+$('tBadArm').onclick = () => rawSend(P.build(C.SET_ARM, [100]), '팔 100° (0 ~ 65 밖) → ERROR 7 기대');
 $('tCut').onclick = () => rawSend(Uint8Array.from([P.STX, C.SET_BRIGHT]), '잘린 패킷 → ERROR 4 기대');
 $('btnClear').onclick = () => ($('log').innerHTML = '');
 
