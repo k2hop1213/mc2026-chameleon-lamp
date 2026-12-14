@@ -7,6 +7,13 @@
 
 **시연 영상** : https://youtu.be/sTPFpBV1els (손 감지 → D3 진열대 버튼 → 색 측정 빨강 · 파랑 → 가변저항 밝기)
 
+<p align="center">
+  <img src="docs/작품_대기.jpg" width="32%" alt="대기">
+  <img src="docs/작품_측정.jpg" width="32%" alt="측정">
+  <img src="docs/작품_점등.jpg" width="32%" alt="점등">
+</p>
+<p align="center">대기 (팔 올림) · 측정 (팔 65도, 차광) · 측정 후 (빨간 종이 → 무드등 빨강). PC 제어판 화면은 <a href="docs/pc_panel.png">docs/pc_panel.png</a></p>
+
 빌드 / 업로드 : `pio run -e lamp -t upload` (본체), `pio run -e test -t upload` (0단계 테스트)
 PC 프로그램 : `pc/index.html` 을 **Chrome 또는 Edge** 로 열고 "보드 연결" (9600 8N1). 사용법은 [6장](#6-pc-제어판-사용-설명서)
 
@@ -22,6 +29,7 @@ PC 프로그램 : `pc/index.html` 을 **Chrome 또는 Edge** 로 열고 "보드 
 | [docs/block_diagram.svg](docs/block_diagram.svg) | 블록 다이어그램 (입력 → UNO → 출력, PC, 전원) | |
 | [docs/breadboard.svg](docs/breadboard.svg) | 배선도 | |
 | [docs/카멜레온_무드등_원리.png](docs/카멜레온_무드등_원리.png) | 색 측정 원리 그림 | |
+| docs/작품_대기 · 측정 · 점등.jpg | 작품 사진 3장 | |
 | [monitor/filter_lamp.py](monitor/filter_lamp.py) | 시리얼 모니터에서 패킷을 풀어 보여 주는 필터 | `lamp` |
 | [docs/기말_프로젝트_아이디어.md](docs/기말_프로젝트_아이디어.md) | 처음 구상 : 부품 제약 정리, 후보 아이디어 6개 (11/28) | |
 | [docs/onshape_스탠드_프롬프트.md](docs/onshape_스탠드_프롬프트.md) | 3D 스탠드 모델링 요청문 | |
