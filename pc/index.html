@@ -31,6 +31,14 @@
   #calCode { background:#f3f3f3; padding:6px; border-radius:6px; font-size:12px; white-space:pre-wrap; }
   .wide { grid-column: 1 / -1; }
   input[type=number] { width:64px; }
+  #spectrum { width:100%; height:160px; border-radius:6px; cursor:crosshair; display:block; border:1px solid var(--line); }
+  .specwrap { position:relative; }
+  #specMark { position:absolute; width:14px; height:14px; margin:-7px 0 0 -7px; border:2px solid #fff; border-radius:50%;
+              box-shadow:0 0 0 1px #000; pointer-events:none; display:none; }
+  #pickSwatch { width:28px; height:28px; border-radius:6px; border:1px solid var(--line); }
+  .toggle { display:flex; align-items:center; gap:10px; margin:2px 0 8px; }
+  .toggle button { min-width:150px; }
+  .toggle button.on { background:#e65100; border-color:#e65100; color:#fff; }
 </style>
 </head>
 <body>
@@ -81,33 +89,40 @@
 
   <section class="card">
     <h2>무드등</h2>
-    <div class="row">색 <input type="color" id="pick" value="#ff8800">
-      W <input type="number" id="pickW" min="0" max="255" value="0">
-      <button data-need id="btnColor">보내기</button>
+    <div class="specwrap">
+      <canvas id="spectrum" width="600" height="320" title="누른 곳의 색을 바로 보낸다"></canvas>
+      <div id="specMark"></div>
     </div>
+    <div class="row">고른 색 <div id="pickSwatch"></div> <span id="pickText">-</span>
+      W <input type="number" id="pickW" min="0" max="255" value="0">
+      <button data-need id="btnColor">다시 보내기</button>
+    </div>
+    <div style="color:var(--sub)">스펙트럼을 누르면 그 자리의 색을 바로 보낸다 (가로 = 색상, 위 = 진한 색 ~ 아래 = 흰색에 가까움).</div>
     <div class="row">밝기 <input type="range" id="bright" min="10" max="255" value="200">
       <span id="brightV">200</span> <button data-need id="btnBright">보내기</button>
     </div>
     <p style="color:var(--sub)">가변저항 = 무드등 밝기 (돌리면 여기서 보낸 밝기 대신 가변저항 값). 진열대는 정해진 속도로 돌고, D3 버튼으로 켜고 끈다. 켤 때 팔은 내려와 있고, 초음파에 손을 대고 있는 동안 팔이 움직이고, 떼면 그 각도에서 멈춘다 (다음엔 반대 방향).
-      "모터 직접 조작" 에서 보내면 모터 3개 모두 PC 로만 움직인다 (수동 모드).</p>
+      "모터 직접 조작" 에서 수동 조작을 켜면 모터 3개 모두 PC 로만 움직인다.</p>
   </section>
 
   <section class="card">
     <h2>모터 직접 조작</h2>
-    <div class="row">팔 <input type="range" id="arm">
-      <span id="armV"></span>° <button data-need id="btnArm">보내기</button>
+    <div class="toggle">
+      <button data-need id="btnManual">수동 조작 : 꺼짐</button>
+      <span id="manualNote" style="color:var(--sub)">켜면 아래 조작을 쓸 수 있다</span>
     </div>
-    <div class="row">조도센서 높이 <input type="range" id="cds">
-      <span id="cdsV"></span>° <button data-need id="btnCds">보내기</button>
+    <div class="row">팔 <input type="range" id="arm" data-motor>
+      <span id="armV"></span>° <button data-motor id="btnArm">보내기</button>
     </div>
-    <div class="row">진열대 <input type="range" id="table" max="255">
-      <span id="tableV"></span> <button data-need class="primary" id="btnTable">돌리기</button>
-      <button data-need id="btnTableStop">멈추기</button>
+    <div class="row">조도센서 높이 <input type="range" id="cds" data-motor>
+      <span id="cdsV"></span>° <button data-motor id="btnCds">보내기</button>
     </div>
-    <div class="row"><button data-need id="btnAuto">자동으로 (초음파 · 기본 속도)</button></div>
-    <p style="color:var(--sub)">하나라도 보내면 수동 모드 : 모터 3개 모두 PC 로만 움직이고, 초음파(팔 올림 · 내림, 손 정지)은
-      무시한다. 진열대는 "돌리기" 전까지 멈춰 있다.
-      "자동으로" 를 누르거나 측정 · 보정을 하면 풀린다.</p>
+    <div class="row">진열대 <input type="range" id="table" max="255" data-motor>
+      <span id="tableV"></span> <button data-motor class="primary" id="btnTable">돌리기</button>
+      <button data-motor id="btnTableStop">멈추기</button>
+    </div>
+    <p style="color:var(--sub)">수동 조작 켬 : 모터 3개 모두 PC 로만 움직이고, 초음파 (팔 움직임, 손 정지) 와 D3 버튼은
+      무시한다. 진열대는 "돌리기" 전까지 멈춰 있다. 끄면 자동 (초음파 · 기본 속도) 으로 돌아가고, 측정 · 보정을 해도 꺼진다.</p>
   </section>
 
   <section class="card wide">
@@ -189,6 +204,8 @@ function onPacket(cmd, d) {
     log('rx', 'RX ' + P.hex(P.build(cmd, d)) + '   ' + describe(cmd, d));
   }
   replyArrived(cmd);
+  if (cmd === (C.MANUAL | P.ACK_FLAG)) showManual(true);
+  if (cmd === (C.AUTO | P.ACK_FLAG)) showManual(false);
   // 받은 패킷도 길이가 맞을 때만 해석 (틀리면 버리고 기록)
   const want = { [P.RSP.STATUS]: P.STATUS_LEN, [P.RSP.RESULT]: P.RESULT_LEN, [P.RSP.CAL]: P.CAL_LEN };
   if (cmd in want && d.length !== want[cmd]) {
@@ -221,6 +238,7 @@ function rgbwCss(c) { // W 는 흰색을 더한 것으로 화면에 근사
 
 function showStatus(s) {
   const manual = s.flags & P.FLAG.MANUAL;
+  if (!!manual !== manualOn) showManual(manual);
   const pose = s.arm >= P.LIMIT.ARM_MAX ? '(내려옴, 측정 자세)' : s.arm <= P.LIMIT.ARM_MIN ? '(끝까지 올라감)' : '';
   $('sArm').textContent = s.arm + '° ' + pose + (manual ? ' (수동)' : '');
   $('sCds').textContent = s.cds + '°';
@@ -312,6 +330,18 @@ function setConnected(on) {
   $('btnDisconnect').disabled = !on;
   document.querySelectorAll('[data-need]').forEach((b) => (b.disabled = !on));
   $('conn').textContent = on ? '연결됨' : '연결 안 됨';
+  if (!on) showManual(false);
+}
+
+// 수동 조작 켬 / 끔 : 보드가 STATUS 로 알려 주는 MANUAL 플래그를 따른다 (측정 · 보정을 하면 보드가 끈다)
+let manualOn = false;
+function showManual(on) {
+  manualOn = !!on;
+  const b = $('btnManual');
+  b.textContent = '수동 조작 : ' + (manualOn ? '켜짐' : '꺼짐');
+  b.classList.toggle('on', manualOn);
+  $('manualNote').textContent = manualOn ? '모터 3개를 PC 로만 움직이는 중 (초음파 · D3 무시)' : '켜면 아래 조작을 쓸 수 있다';
+  document.querySelectorAll('[data-motor]').forEach((e) => (e.disabled = !(manualOn && writer)));
 }
 
 setInterval(() => {
@@ -330,16 +360,44 @@ $('btnWhite').onclick = () => sendCmd(C.CALIBRATE, [1], '흰 기준 (흰 종이)
 $('btnBlack').onclick = () => sendCmd(C.CALIBRATE, [0], '빈 받침대 (검정)');
 $('btnPing').onclick = () => sendCmd(C.PING, [], 'PING');
 
-$('btnColor').onclick = () => {
+// ── 색 스펙트럼 : 가로 = 색상 (빨 → 주 → 노 → 초 → 파 → 보 → 빨), 세로 = 위 진한 색 → 아래 흰색 쪽 ──
+const spec = $('spectrum'), sctx = spec.getContext('2d', { willReadFrequently: true });
+(function drawSpectrum() {
+  const g = sctx.createLinearGradient(0, 0, spec.width, 0);
+  ['#ff0000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff', '#ff0000'].forEach((c, i) => g.addColorStop(i / 6, c));
+  sctx.fillStyle = g;
+  sctx.fillRect(0, 0, spec.width, spec.height);
+  const v = sctx.createLinearGradient(0, 0, 0, spec.height);
+  v.addColorStop(0, 'rgba(255,255,255,0)');
+  v.addColorStop(1, 'rgba(255,255,255,0.9)');
+  sctx.fillStyle = v;
+  sctx.fillRect(0, 0, spec.width, spec.height);
+})();
+
+let picked = null; // 마지막으로 고른 [R, G, B]
+function sendColor() {
   const w = Number($('pickW').value === '' ? NaN : $('pickW').value);
   if (!Number.isInteger(w) || w < 0 || w > 255) { // 입력 검사 : 틀리면 보내지 않는다 (빈칸, 소수, 음수, 256 이상)
     log('err', 'W 는 0 ~ 255 정수여야 합니다 (입력 ' + $('pickW').value + ')');
     return;
   }
-  const h = $('pick').value;
-  const rgb = [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16));
-  sendCmd(C.SET_COLOR, [...rgb, w], '색 ' + h + ' W' + w);
+  if (!picked) { log('err', '스펙트럼에서 색을 먼저 고르세요'); return; }
+  sendCmd(C.SET_COLOR, [...picked, w], `색 R${picked[0]} G${picked[1]} B${picked[2]} W${w}`);
+}
+spec.onclick = (e) => {
+  const r = spec.getBoundingClientRect();
+  const x = Math.min(spec.width - 1, Math.max(0, Math.floor((e.clientX - r.left) * spec.width / r.width)));
+  const y = Math.min(spec.height - 1, Math.max(0, Math.floor((e.clientY - r.top) * spec.height / r.height)));
+  picked = Array.from(sctx.getImageData(x, y, 1, 1).data.slice(0, 3));
+  const m = $('specMark');
+  m.style.display = 'block';
+  m.style.left = (e.clientX - r.left) + 'px';
+  m.style.top = (e.clientY - r.top) + 'px';
+  $('pickSwatch').style.background = `rgb(${picked.join(',')})`;
+  $('pickText').textContent = 'R ' + picked[0] + '  G ' + picked[1] + '  B ' + picked[2];
+  if (writer) sendColor(); // 누른 곳의 색을 바로 보낸다
 };
+$('btnColor').onclick = sendColor;
 $('bright').oninput = () => ($('brightV').textContent = $('bright').value);
 $('btnBright').onclick = () => sendCmd(C.SET_BRIGHT, [+$('bright').value], '밝기 ' + $('bright').value);
 
@@ -359,7 +417,8 @@ $('btnArm').onclick = () => sendCmd(C.SET_ARM, [+$('arm').value], '팔 ' + $('ar
 $('btnCds').onclick = () => sendCmd(C.SET_CDS, [+$('cds').value], '조도센서 높이 ' + $('cds').value + '°');
 $('btnTable').onclick = () => sendCmd(C.SET_TABLE, [+$('table').value], '진열대 속도 ' + $('table').value);
 $('btnTableStop').onclick = () => sendCmd(C.SET_TABLE, [0], '진열대 멈춤');
-$('btnAuto').onclick = () => sendCmd(C.AUTO, [], '자동으로');
+$('btnManual').onclick = () => manualOn ? sendCmd(C.AUTO, [], '수동 조작 끔 (자동으로)')
+                                       : sendCmd(C.MANUAL, [], '수동 조작 켬');
 
 // 오류 시험 : 일부러 틀린 패킷을 보내 보드가 ERROR 로 답하는지 본다
 $('tBadSum').onclick = () => { const b = P.build(C.CALIBRATE, [0]); b[4] ^= 0x55; rawSend(b, '체크섬 틀림 → ERROR 3 기대'); };
