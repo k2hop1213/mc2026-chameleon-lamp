@@ -13,7 +13,7 @@
   SW3 : 빈 받침대 측정 (검정)          -> SW3, SW2 순서로 먼저 해 둔다
         보정 값은 PC 에 나온 값을 아래 "3. 보정 기준값" 에 옮겨 적는다
   PC  : 위 버튼과 같은 일 + 모터 수동 모드 (팔 · 조도센서 서보, 진열대를 PC 로만 움직임).
-        "자동으로" 를 누르거나 측정을 하면 수동이 풀린다
+        MANUAL 로 켜고 AUTO 로 끈다 (모터 명령을 받아도 켜짐).  측정 · 보정을 하면 풀린다
 
   핀
     NeoPixel A4   조도센서 A3   가변저항 A1   부저 A2   서보1 A0   서보2 D4
@@ -926,6 +926,13 @@ void run_command() {
     send_ack(command);
     manual_on();
     table_cmd = data[0];
+    break;
+
+  case CMD_MANUAL: // 수동 모드 켬 : 모터 3개를 PC 로만 (진열대는 SET_TABLE 전까지 멈춤)
+    if (check(0)) {
+      send_ack(command);
+      manual_on();
+    }
     break;
 
   case CMD_AUTO: // 수동을 풀고 조도센서는 링 높이로 (팔은 그 자리, 손을 대면 바뀐다)

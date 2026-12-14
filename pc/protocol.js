@@ -9,7 +9,7 @@
 
     CMD: { PING: 0x10, MEASURE: 0x13, CALIBRATE: 0x14,
            SET_COLOR: 0x15, SET_BRIGHT: 0x16,
-           SET_ARM: 0x17, SET_CDS: 0x18, SET_TABLE: 0x19, AUTO: 0x1A },
+           SET_ARM: 0x17, SET_CDS: 0x18, SET_TABLE: 0x19, AUTO: 0x1A, MANUAL: 0x1B },
     ACK_FLAG: 0x80,
     RSP: { STATUS: 0x40, RESULT: 0x41, EVENT: 0x42, CAL: 0x43, ERROR: 0xFF },
     STATUS_LEN: 15, RESULT_LEN: 10, CAL_LEN: 7,
@@ -90,7 +90,7 @@
 
   // 보내기 전 검사 : 펌웨어 run_command 와 같은 규칙.  맞으면 null, 틀리면 이유 (보내지 않는다)
   // 펌웨어도 같은 검사를 해서 ERROR 6 / 7 로 답한다 (PC 를 거치지 않은 패킷도 막는다)
-  const LEN = { 0x10: 0, 0x13: 0, 0x14: 1, 0x15: 4, 0x16: 1, 0x17: 1, 0x18: 1, 0x19: 1, 0x1A: 0 };
+  const LEN = { 0x10: 0, 0x13: 0, 0x14: 1, 0x15: 4, 0x16: 1, 0x17: 1, 0x18: 1, 0x19: 1, 0x1A: 0, 0x1B: 0 };
   P.checkCmd = function (cmd, data) {
     data = data || [];
     const L = P.LIMIT, v = data[0];

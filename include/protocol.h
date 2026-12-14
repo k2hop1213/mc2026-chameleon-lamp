@@ -25,6 +25,7 @@ const byte CMD_SET_ARM = 0x17;    // LEN 1  팔 각도 (수동)          ARM_MIN
 const byte CMD_SET_CDS = 0x18;    // LEN 1  조도센서 높이 각도 (수동) CDS_DOWN ~ CDS_UP
 const byte CMD_SET_TABLE = 0x19;  // LEN 1  진열대 속도 (수동)  0 = 멈춤, 90 ~ 255
 const byte CMD_AUTO = 0x1A;       // LEN 0  수동을 풀고 자동으로 (초음파, 진열대 기본 속도)
+const byte CMD_MANUAL = 0x1B;     // LEN 0  수동 모드 켬 (모터 3개를 PC 로만, 진열대는 멈춤)
 
 // ── UNO -> PC 응답 ─────────────────────────────────
 const byte ACK_FLAG = 0x80;   // 성공 응답 = CMD | ACK_FLAG, LEN 0

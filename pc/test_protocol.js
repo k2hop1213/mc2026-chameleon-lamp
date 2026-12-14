@@ -82,6 +82,7 @@ check('chk cal', P.checkCmd(C.CALIBRATE, [2]) !== null && P.checkCmd(C.CALIBRATE
 check('chk len', P.checkCmd(C.SET_COLOR, [1, 2, 3]) !== null && P.checkCmd(C.PING, [0]) !== null);
 check('chk byte', P.checkCmd(C.SET_COLOR, [1, 2, 3, 256]) !== null && P.checkCmd(C.SET_COLOR, [1, 2, 3, -1]) !== null && P.checkCmd(C.SET_COLOR, [1, 2, 3, 1.5]) !== null);
 check('chk cmd', P.checkCmd(0x7E, []) !== null);
+check('manual', P.hex(P.build(C.MANUAL)) === '02 1B 00 1B 03' && P.checkCmd(C.MANUAL, []) === null && P.checkCmd(C.MANUAL, [1]) !== null);
 let threw = false; try { P.build(C.SET_ARM, [300]); } catch (e) { threw = true; }
 check('build rejects 300', threw);
 
