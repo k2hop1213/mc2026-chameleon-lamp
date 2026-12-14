@@ -25,7 +25,6 @@ PC 프로그램 : `pc/index.html` 을 **Chrome 또는 Edge** 로 열고 "보드 
 | [monitor/filter_lamp.py](monitor/filter_lamp.py) | 시리얼 모니터에서 패킷을 풀어 보여 주는 필터 | `lamp` |
 | [docs/기말_프로젝트_아이디어.md](docs/기말_프로젝트_아이디어.md) | 처음 구상 : 부품 제약 정리, 후보 아이디어 6개 (11/28) | |
 | [docs/onshape_스탠드_프롬프트.md](docs/onshape_스탠드_프롬프트.md) | 3D 스탠드 모델링 요청문 | |
-| [docs/기말_이론_대비노트.md](docs/기말_이론_대비노트.md) | 기말 이론 시험 대비 노트 | |
 
 ### 구상 과정
 
