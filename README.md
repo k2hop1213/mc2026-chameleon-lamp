@@ -17,8 +17,11 @@ PC 프로그램 : `pc/index.html` 을 **Chrome 또는 Edge** 로 열고 "보드 
 | [pc/protocol.js](pc/protocol.js) · [pc/test_protocol.js](pc/test_protocol.js) | PC 쪽 패킷 만들기 · 받기 상태 기계, 그 시험 (`node pc/test_protocol.js`) | |
 | [docs/protocol.md](docs/protocol.md) | **UART 프로토콜 명세서** | |
 | [docs/질의응답_요약.md](docs/질의응답_요약.md) | **질의응답 준비** : 구역별 한 줄 설명, 예상 질문 22개 | |
+| [docs/결과보고서.pdf](docs/결과보고서.pdf) | **결과보고서** (원본 [결과보고서.html](docs/결과보고서.html), Edge 로 열어 PDF 로 인쇄) | |
+| [docs/block_diagram.svg](docs/block_diagram.svg) | 블록 다이어그램 (입력 → UNO → 출력, PC, 전원) | |
 | [docs/breadboard.svg](docs/breadboard.svg) | 배선도 | |
 | [docs/카멜레온_무드등_원리.png](docs/카멜레온_무드등_원리.png) | 색 측정 원리 그림 | |
+| [monitor/filter_lamp.py](monitor/filter_lamp.py) | 시리얼 모니터에서 패킷을 풀어 보여 주는 필터 | `lamp` |
 | [docs/onshape_스탠드_프롬프트.md](docs/onshape_스탠드_프롬프트.md) | 3D 스탠드 모델링 요청문 | |
 | [docs/기말_이론_대비노트.md](docs/기말_이론_대비노트.md) | 기말 이론 시험 대비 노트 | |
 
@@ -186,6 +189,9 @@ loop()
 | `CDS_UP`, `CDS_DOWN` | 160, 20 | 서보 1 각도 : 평소 (링 높이), 측정할 때 (8mm 내림) |
 | `ARM_MIN`, `ARM_MAX` | 0, 65 | 서보 2 가 움직일 수 있는 범위 (작을수록 머리가 올라감, 65 보다 내려가지 않음) |
 | `ARM_MEASURE`, `ARM_UP` | 65, 0 | 서보 2 : 측정 · 켤 때 각도, 끝까지 올라간 각도 |
+| `ARM_STEP` | 2 | 손을 대고 있는 동안 0.1초마다 움직이는 팔 각도 |
+| `SAT_CUT`, `GRAY_DIFF` | 0.7, 0.12 | 색 보정 : 가장 작은 값에서 빼는 비율, 흰색 · 회색으로 볼 차이 |
+| `TABLE_DUTY` | 150 | 진열대 기본 속도 (90 ~ 255) |
 
 ## 5. 측정 기록 (테스트 후 직접 채운다)
 
@@ -266,8 +272,9 @@ loop()
 
 - [ ] 보드 테스트 : 측정 · 보정, 진열대 · 릴레이, 손을 대고 있는 동안 팔 움직임 · 안전 정지, 서보 각도, DHT22, PC 연동 · 오류 시험
 - [ ] 보정 값 · 측정 기록 채우기 (5장)
-- [ ] 마감 전에 push
-- [ ] private 저장소에 공동작업자 `brightdaian`, `PGH0621` 초대
-- [ ] 결과보고서 PDF : 기능 요약, 블록 다이어그램, 회로도 + 핀 표 + 전원 / GND, UART 명세서, 코드 구조 (4장), 사용 설명서 (7장), 참고 자료 (8장)
+- [x] 저장소 공개 (public)
+- [x] 결과보고서 PDF : 기능 요약, 블록 다이어그램, 회로도 + 핀 표 + 전원 / GND, UART 명세서, 코드 체계도 (ISR · loop, 상태 전이), 사용 설명서 · 문제 해결, 참고 자료 → [docs/결과보고서.pdf](docs/결과보고서.pdf)
+- [ ] 보고서 표지의 학번 · 이름, 7.3 측정 기록 채우고 PDF 다시 만들기
+- [ ] 마감 (12/14 23:59) 전에 push
 - [ ] 시연 영상
 - [ ] 2분 시연 : 손을 대고 있어 팔 올리기 · 진열대 정지 → 2색 측정 (SW1, 팔이 내려옴) → PC 에서 색 · 밝기 · 모터 조작 → 오류 시험 1개

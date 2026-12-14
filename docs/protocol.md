@@ -61,7 +61,6 @@ WAIT_STX ─0x02─→ GET_CMD ─→ GET_LEN ─┬─ LEN=0 ──────
 - 켤 때 팔은 65도 (내려온 자세).
 - 초음파 앞 10cm 안에 손을 대면 (EVENT 8) 손을 대고 있는 동안 팔이 0.1초마다 2도씩 움직인다. 0도에 닿으면 EVENT 5, 65도에 닿으면 EVENT 4.
   손을 떼면 (15cm 밖, EVENT 9) 그 각도에서 멈추고, 다음에는 반대 방향으로 움직인다.
-  15cm 밖으로 뺐다가 다시 대야 또 바뀐다.
 
 보정 : 받침대를 비우고 CALIBRATE 0 (검정) → 흰 종이를 올리고 CALIBRATE 1 (흰색)
 → PC 에 나온 값을 `src/lamp/main.cpp` 의 `BLACK_REF`, `WHITE_REF` 에 옮겨 적는다.
