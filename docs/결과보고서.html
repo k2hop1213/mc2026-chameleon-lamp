@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>카멜레온 무드등 결과보고서</title>
+<!-- PDF 만들기 : Edge / Chrome 로 열고 인쇄 -> PDF 로 저장 (또는 README 의 명령) -->
+<style>
+  @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+  @page wide { size: A4 landscape; margin: 10mm; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 10pt; line-height: 1.55; color: #111; margin: 0; }
+  h1 { font-size: 17pt; border-bottom: 2.5px solid #00695c; padding-bottom: 4px; margin: 0 0 10px; page-break-before: always; color: #004d40; }
+  h2 { font-size: 12.5pt; margin: 16px 0 6px; color: #00695c; }
+  h3 { font-size: 10.5pt; margin: 12px 0 4px; }
+  p { margin: 4px 0 6px; }
+  table { border-collapse: collapse; width: 100%; margin: 6px 0 10px; font-size: 9pt; page-break-inside: auto; }
+  tr { page-break-inside: avoid; }
+  th, td { border: 1px solid #b0bec5; padding: 3px 6px; vertical-align: top; text-align: left; }
+  th { background: #e0f2f1; font-weight: bold; }
+  code { font-family: Consolas, 'D2Coding', monospace; font-size: 8.8pt; background: #f1f3f4; padding: 0 3px; border-radius: 3px; }
+  pre { font-family: Consolas, 'D2Coding', 'Malgun Gothic', monospace; font-size: 7.6pt; line-height: 1.4; background: #f7f8f9; border: 1px solid #dfe3e6; border-radius: 5px; padding: 7px 9px; white-space: pre; overflow: hidden; page-break-inside: avoid; margin: 6px 0 10px; }
+  img { max-width: 100%; display: block; margin: 6px auto; }
+  .fig { text-align: center; font-size: 8.8pt; color: #555; margin: 2px 0 12px; }
+  .wide { page: wide; }
+  .wide h1 { margin-bottom: 4px; }
+  .note { background: #fff8e1; border-left: 4px solid #ffb300; padding: 5px 9px; margin: 6px 0 10px; font-size: 9.2pt; }
+  ul, ol { margin: 4px 0 8px; padding-left: 20px; }
+  li { margin: 1px 0; }
+  .cover { height: 250mm; display: flex; flex-direction: column; justify-content: center; text-align: center; }
+  .cover .t1 { font-size: 13pt; color: #555; }
+  .cover .t2 { font-size: 30pt; font-weight: bold; color: #004d40; margin: 10px 0 4px; }
+  .cover .t3 { font-size: 12.5pt; color: #333; margin-bottom: 36px; }
+  .cover table { width: 62%; margin: 0 auto; font-size: 11pt; }
+  .cover th { width: 32%; }
+  .two { display: flex; gap: 12px; }
+  .two > div { flex: 1; }
+  .fill { color: #999; }
+</style>
+</head>
+<body>
+
+<!-- ============================== 표지 ============================== -->
+<div class="cover">
+  <div class="t1">마이크로컨트롤러응용 2026 · 기말 프로젝트 결과보고서</div>
+  <div class="t2">카멜레온 무드등</div>
+  <div class="t3">물건을 올리면 그 색으로 켜지는 스탠드 무드등<br>NeoPixel 링 + 조도센서로 색을 재고, PC 와 UART 패킷으로 양방향 통신</div>
+  <table>
+    <tr><th>학번 · 이름</th><td>__________ · ________</td></tr>
+    <tr><th>GitHub</th><td>github.com/k2hop1213/mc2026-chameleon-lamp</td></tr>
+    <tr><th>제출일</th><td>2026년 12월 14일</td></tr>
+    <tr><th>시연</th><td>2026년 12월 15일</td></tr>
+  </table>
+</div>
+
+<!-- ============================== 1 ============================== -->
+<h1>1. 기능 요약</h1>
+
+<h2>1.1 목적</h2>
+<p>전용 색 센서 없이 <b>NeoPixel 링과 조도센서(GL5528)만으로 물체의 색을 재서</b>, 무드등이 그 물건의 색으로 켜지게 한다.
+조도센서는 밝기만 알지만, 링을 끔 → 빨강 → 초록 → 파랑으로 바꿔 가며 반사광을 4번 재면 물체가 어떤 빛을 많이 돌려보내는지 알 수 있다.
+평소에는 팔을 움직일 수 있는 스탠드 무드등이고, 아래에는 물건을 올려 두는 회전 진열대가 있다. PC 제어판으로 상태를 보고 명령을 보낸다.</p>
+
+<img src="카멜레온_무드등_원리.png" style="width:88%">
+<div class="fig">그림 1. 색 측정 원리 : 빛 색을 바꿔 가며 반사광을 재고, 주변광을 빼서 물체 몫만 남긴다</div>
+
+<h2>1.2 주요 기능</h2>
+<table>
+  <tr><th style="width:22%">기능</th><th>내용</th></tr>
+  <tr><td><b>색 측정 (SW1)</b></td><td>진열대 정지 → 팔을 65°로 내려 빛 차단 → 조도센서를 링 아래로 내림 → 끔 / R / G / B 4번 측정 → 팔 0°, 조도센서 원위치. 약 3초. 무드등이 그 색으로 켜지고 PC 로 RESULT 전송</td></tr>
+  <tr><td><b>2점 보정 (SW3, SW2)</b></td><td>빈 받침대 = 0 (검정), 흰 종이 = 1 (흰색) 로 맞춰 센서 · 링의 색별 감도 차이를 없앰. 잰 값은 PC 로 보내 코드 상수로 옮겨 적음</td></tr>
+  <tr><td><b>색 보정</b></td><td>세 색이 골고루 섞이면 흰빛이 되어 색이 흐려지므로, 가장 작은 값의 70% 를 세 채널에서 똑같이 빼서 색상은 유지하고 채도를 올림. 세 값이 거의 같으면(흰색 · 회색) W LED 로 켬</td></tr>
+  <tr><td><b>밝기 (가변저항)</b></td><td>측정한 색으로 켠 링의 밝기 0 ~ 255. 40℃ 넘으면 절반 (DHT22)</td></tr>
+  <tr><td><b>팔 조절 (초음파)</b></td><td>손을 10cm 안에 대고 있는 동안 팔이 0.1초마다 2°씩 움직이고, 떼면 그 각도에서 멈춤. 다음에는 반대 방향</td></tr>
+  <tr><td><b>회전 진열대</b></td><td>릴레이(모터 전원) + TB6612(PWM 속도) + DC 기어드모터. <b>D3 버튼(외부 인터럽트)</b>으로 켬 / 끔, 손이 가까우면 브레이크로 정지</td></tr>
+  <tr><td><b>PC 제어판</b></td><td>Web Serial 웹 페이지. 1초마다 상태 표시, 측정 · 보정 · 색 · 밝기 명령, 모터 3개 수동 조작, 통신 기록, 오류 시험 버튼</td></tr>
+  <tr><td><b>UART 프로토콜</b></td><td>STX · CMD · LEN · DATA · SUM · ETX 패킷, 명령 9개, 응답 6종, 오류 번호, ACK / 재전송 (4장)</td></tr>
+</table>
+
+<h2>1.3 공지 요구사항 대응</h2>
+<table>
+  <tr><th style="width:30%">요구사항</th><th>이 프로젝트</th></tr>
+  <tr><td>UART PC 연동 (양방향, 자체 프로토콜, 명세서, PC 프로그램)</td><td>UNO → PC : STATUS (1초), RESULT, CAL, EVENT, ACK / ERROR. PC → UNO : 명령 9개. 명세서 4장. PC 프로그램 <code>pc/index.html</code></td></tr>
+  <tr><td>입력 2종 이상</td><td>조도센서, 가변저항, 초음파, DHT22, 택트 스위치 4개 (6종)</td></tr>
+  <tr><td>출력 · 구동 2종 이상</td><td>NeoPixel 링, 서보 2개, DC 모터 + TB6612, 릴레이, 부저, LED (7종)</td></tr>
+  <tr><td>인터럽트 · 타이머 · PWM · ADC 중 2가지 이상</td><td><b>4가지 모두</b> : 외부 인터럽트 INT1 (<code>ISR(INT1_vect)</code>), 타이머 (Timer0 <code>millis</code>, Timer1 Servo, Timer2 <code>tone</code>), PWM (<code>analogWrite</code> 모터 · LED), ADC (<code>analogRead</code> 조도센서 · 가변저항)</td></tr>
+  <tr><td>기구</td><td>3D 프린팅 스탠드 · 움직이는 팔 · 원뿔 차광통 · 조도센서 승강 슬라이더 · 태양 모양 회전 진열대</td></tr>
+  <tr><td>키트 부품만, AC 220V 없음</td><td>키트 부품만 사용. 릴레이는 5V 어댑터 → 모터 전원만 끊는다</td></tr>
+</table>
+
+<!-- ============================== 2 ============================== -->
+<h1>2. 블록 다이어그램</h1>
+<img src="block_diagram.svg">
+<div class="fig">그림 2. 입력 → UNO → 출력 · 구동장치, PC 연결, 전원 구조</div>
+<ul>
+  <li>입력 6종은 ADC (조도센서 · 가변저항), 디지털 입력 (초음파 · DHT22 · SW1 ~ SW3 폴링), 외부 인터럽트 (D3 버튼) 로 들어온다.</li>
+  <li>출력은 서보 2개 (Timer1), 부저 (Timer2), LED · 모터 속도 (Timer0 PWM), NeoPixel (비트 타이밍 직접 전송), 릴레이 (디지털 출력) 로 나간다.</li>
+  <li>PC 와는 USB 의 UART 하나로 명령과 상태를 주고받는다 (9600 8N1).</li>
+</ul>
+
+<!-- ============================== 3 ============================== -->
+<div class="wide">
+<h1>3. 회로도</h1>
+<img src="breadboard.svg" style="max-height:170mm">
+<div class="fig">그림 3. 전체 배선도. 같은 이름표(D6, 5V, GND, 어댑터+ …)끼리 선으로 잇는다</div>
+</div>
+
+<h2>3.1 사용 핀 번호표</h2>
+<table>
+  <tr><th>부품</th><th>핀</th><th>기능</th><th>비고</th></tr>
+  <tr><td>NeoPixel 링 IN</td><td>A4</td><td>디지털 출력</td><td>V+ 는 5V 어댑터, GND 공통</td></tr>
+  <tr><td>조도센서 GL5528</td><td>A3</td><td>ADC</td><td>5V → GL5528 → A3 → 10kΩ → GND</td></tr>
+  <tr><td>가변저항 B10K</td><td>A1</td><td>ADC</td><td>가운데 다리</td></tr>
+  <tr><td>수동 부저 (+)</td><td>A2</td><td><code>tone()</code> (Timer2)</td><td></td></tr>
+  <tr><td>서보 1 (조도센서 높이)</td><td>A0</td><td>Servo (Timer1)</td><td>V+ 는 5V 어댑터</td></tr>
+  <tr><td>서보 2 (팔 각도)</td><td>D4</td><td>Servo (Timer1)</td><td>V+ 는 5V 어댑터</td></tr>
+  <tr><td>초음파 Trig / Echo</td><td>A5 / D13</td><td>디지털 출력 / <code>pulseInLong</code></td><td>VCC 5V</td></tr>
+  <tr><td>DHT22 데이터</td><td>D2</td><td>단선 통신</td><td>모듈 (풀업 내장)</td></tr>
+  <tr><td><b>진열대 버튼</b></td><td><b>D3</b></td><td><b>외부 인터럽트 INT1</b></td><td>D3 → 버튼 → GND, 내부 풀업</td></tr>
+  <tr><td>LED (Active Low)</td><td>D5</td><td>PWM (Timer0)</td><td>220Ω 직렬</td></tr>
+  <tr><td>TB6612 PWMA · AIN1 · AIN2</td><td>D6 · D7 · D8</td><td>PWM (Timer0) · 방향</td><td>STBY · VCC → UNO 5V</td></tr>
+  <tr><td>릴레이 IN</td><td>D9</td><td>디지털 출력</td><td>점퍼 H (High 에서 ON)</td></tr>
+  <tr><td>SW1 · SW2 · SW3</td><td>D10 · D11 · D12</td><td>디지털 입력 (폴링)</td><td>내부 풀업, 측정 · 흰 기준 · 빈 받침대</td></tr>
+  <tr><td>UART</td><td>D0 · D1</td><td>USART</td><td>USB 로 PC 연결, 다른 부품 연결 안 함</td></tr>
+</table>
+<p>D3 · D11 은 Timer2 PWM 핀이지만 <code>tone()</code> 이 Timer2 를 쓰므로 이 핀에서는 <code>analogWrite()</code> 를 쓰지 않는다. 그래서 모터 PWM 은 Timer0 인 D6 에 연결했고, D3 는 입력(인터럽트)으로만 쓴다.</p>
+
+<h2>3.2 전원과 GND</h2>
+<pre>USB 5V ──→ UNO 5V 핀 ──→ 조도센서 · 가변저항 · 초음파 · DHT22 · 릴레이 코일 · TB6612 VCC/STBY · LED
+5V 3A 어댑터 + ──┬──→ 릴레이 COM ─(ON)─ NO ──→ TB6612 VM ──→ DC 모터
+                ├──→ 서보 1 · 서보 2 V+
+                ├──→ NeoPixel V+
+                └──→ 470µF 커패시터 (+) ── (−) GND   ← 링 가까이, 전압 출렁임 방지
+5V 어댑터 − ──→ GND (UNO · TB6612 · 서보 · 링 모두 공통)</pre>
+<ul>
+  <li>모터 · 서보 · 링처럼 전류가 큰 부품은 <b>5V 3A 어댑터</b>에서 전원을 받는다 (공지 유의사항). 어댑터는 아래 전원 빵판 전용으로 쓴다.</li>
+  <li><b>어댑터 5V 와 UNO 5V 는 서로 잇지 않고, GND 만 공통</b>으로 잇는다. TB6612 와 서보가 UNO 신호를 같은 GND 기준으로 받아야 하기 때문이다.</li>
+  <li>릴레이는 어댑터 → TB6612 VM 사이의 모터 전원만 끊는다 (AC 연결 없음). 켤 때 USB → 어댑터, 끌 때 어댑터부터 뺀다.</li>
+</ul>
+
+<!-- ============================== 4 ============================== -->
+<h1>4. UART 프로토콜 명세서</h1>
+
+<h2>4.1 통신 설정</h2>
+<table>
+  <tr><th style="width:25%">항목</th><th>값</th></tr>
+  <tr><td>보율</td><td>9600 bps</td></tr>
+  <tr><td>데이터 비트 / 패리티 / 스톱 비트</td><td>8 / 없음 / 1 (8N1), 흐름 제어 없음</td></tr>
+  <tr><td>연결</td><td>USB (UNO 의 USB-UART 변환). PC 는 Web Serial API (Chrome / Edge)</td></tr>
+  <tr><td>주기</td><td>UNO 는 1초마다 STATUS 를 보낸다. PC 가 포트를 열면 보드가 리셋된다 (부트로더 약 2초)</td></tr>
+</table>
+
+<h2>4.2 패킷 구조 (양방향 같음)</h2>
+<pre>| STX  | CMD | LEN | DATA[0] ... DATA[LEN-1] | SUM | ETX  |
+| 0x02 | 1B  | 1B  |        0 ~ 16 B         | 1B  | 0x03 |</pre>
+<table>
+  <tr><th style="width:12%">필드</th><th style="width:10%">크기</th><th>설명</th></tr>
+  <tr><td>STX</td><td>1</td><td>시작 0x02</td></tr>
+  <tr><td>CMD</td><td>1</td><td>명령 / 응답 번호</td></tr>
+  <tr><td>LEN</td><td>1</td><td>DATA 바이트 수 0 ~ 16</td></tr>
+  <tr><td>DATA</td><td>LEN</td><td>명령마다 다름. 16비트 숫자는 상위 바이트 먼저</td></tr>
+  <tr><td>SUM</td><td>1</td><td>(CMD + LEN + DATA 전부) 의 하위 8비트</td></tr>
+  <tr><td>ETX</td><td>1</td><td>끝 0x03</td></tr>
+</table>
+<p>DATA 안에 0x02 · 0x03 이 있어도 받는 쪽은 LEN 으로 DATA 의 끝을 안다. 예 : PING <code>02 10 00 10 03</code>, 흰색 보정 <code>02 14 01 01 16 03</code>.</p>
+
+<h3>받는 쪽 상태 기계 (UNO <code>rx_decode()</code>, PC <code>Parser</code>)</h3>
+<pre>WAIT_STX ─0x02─→ GET_CMD ─→ GET_LEN ─┬─ LEN=0 ──────────→ GET_SUM ─맞음─→ WAIT_ETX ─0x03─→ 패킷 완성 → 실행
+   ↑                                 └─ LEN>0 → GET_DATA ─(LEN개)─↗    │                 │
+   │                                    LEN>16 → 오류 1                 └ 틀림 → 오류 3    └ 아님 → 오류 2
+   └──────────── 오류가 나거나, 패킷 도중 100ms 동안 바이트가 없으면 (오류 4) 처음으로 ─────────────┘</pre>
+
+<h2>4.3 명령 목록 (PC → UNO, 9개)</h2>
+<table>
+  <tr><th>CMD</th><th>이름</th><th>LEN</th><th>DATA</th><th>정상 응답</th></tr>
+  <tr><td>0x10</td><td>PING</td><td>0</td><td></td><td>ACK 0x90</td></tr>
+  <tr><td>0x13</td><td>MEASURE</td><td>0</td><td></td><td>ACK 0x93, 약 3초 뒤 RESULT (물체 없으면 ERROR 8). SW1 과 같음</td></tr>
+  <tr><td>0x14</td><td>CALIBRATE</td><td>1</td><td>0 = 검정 (SW3), 1 = 흰색 (SW2)</td><td>ACK 0x94, 약 3초 뒤 CAL + EVENT 6 / 7</td></tr>
+  <tr><td>0x15</td><td>SET_COLOR</td><td>4</td><td>R, G, B, W (0 ~ 255)</td><td>ACK 0x95</td></tr>
+  <tr><td>0x16</td><td>SET_BRIGHT</td><td>1</td><td>밝기 10 ~ 255</td><td>ACK 0x96 (가변저항을 돌리면 가변저항 값)</td></tr>
+  <tr><td>0x17</td><td>SET_ARM</td><td>1</td><td>팔 각도 0 ~ 65</td><td>ACK 0x97, 수동 모드</td></tr>
+  <tr><td>0x18</td><td>SET_CDS</td><td>1</td><td>조도센서 높이 20 ~ 160</td><td>ACK 0x98, 수동 모드</td></tr>
+  <tr><td>0x19</td><td>SET_TABLE</td><td>1</td><td>진열대 속도 0 = 멈춤, 90 ~ 255</td><td>ACK 0x99, 수동 모드</td></tr>
+  <tr><td>0x1A</td><td>AUTO</td><td>0</td><td></td><td>ACK 0x9A, 수동 모드 풀기</td></tr>
+</table>
+<p>ACK 는 <code>CMD | 0x80</code>, LEN 0. 측정 · 보정은 ACK 를 먼저 보내고 시작한다. 모터 명령을 받으면 <b>수동 모드</b>가 되어 모터 3개가 PC 명령으로만 움직이고 (초음파 · D3 버튼 무시), AUTO 나 측정 · 보정 때 풀린다.</p>
+
+<h2>4.4 응답 목록 (UNO → PC)</h2>
+<table>
+  <tr><th>CMD</th><th>이름</th><th>LEN</th><th>언제</th></tr>
+  <tr><td>CMD | 0x80</td><td>ACK</td><td>0</td><td>명령을 받아 실행함</td></tr>
+  <tr><td>0x40</td><td>STATUS</td><td>15</td><td>1초마다</td></tr>
+  <tr><td>0x41</td><td>RESULT</td><td>10</td><td>측정 성공 : 원시값 R, G, B (각 16비트) + 무드등 R G B W</td></tr>
+  <tr><td>0x42</td><td>EVENT</td><td>1</td><td>스위치 · 센서로 생긴 일 (아래 표)</td></tr>
+  <tr><td>0x43</td><td>CAL</td><td>7</td><td>보정 : 종류 (0 검정 / 1 흰색) + R, G, B (각 16비트)</td></tr>
+  <tr><td>0xFF</td><td>ERROR</td><td>1</td><td>오류 번호 (4.5)</td></tr>
+</table>
+
+<div class="two">
+<div>
+<h3>STATUS (LEN 15)</h3>
+<table>
+  <tr><th>바이트</th><th>내용</th></tr>
+  <tr><td>0 ~ 1</td><td>온도 × 10 (부호 16비트), 0x8000 = 못 읽음</td></tr>
+  <tr><td>2</td><td>습도 %, 255 = 못 읽음</td></tr>
+  <tr><td>3 ~ 4</td><td>초음파 거리 cm, 0xFFFF = 없음</td></tr>
+  <tr><td>5</td><td>flags : 0x01 손 정지, 0x02 과열, 0x04 진열대 회전, 0x08 새 보정값, 0x10 PC 수동, 0x20 진열대 꺼 둠</td></tr>
+  <tr><td>6</td><td>예약 (늘 0)</td></tr>
+  <tr><td>7</td><td>팔 각도</td></tr>
+  <tr><td>8</td><td>진열대 속도 (0 = 멈춤)</td></tr>
+  <tr><td>9</td><td>무드등 밝기 0 ~ 255</td></tr>
+  <tr><td>10 ~ 13</td><td>무드등 색 R G B W</td></tr>
+  <tr><td>14</td><td>조도센서 높이 각도</td></tr>
+</table>
+</div>
+<div>
+<h3>EVENT 번호</h3>
+<table>
+  <tr><th>번호</th><th>뜻</th></tr>
+  <tr><td>1 · 2 · 3</td><td>SW1 · SW2 · SW3 눌림</td></tr>
+  <tr><td>4</td><td>팔 65° 로 내림</td></tr>
+  <tr><td>5</td><td>팔 끝까지 올림 (0°)</td></tr>
+  <tr><td>6 · 7</td><td>보정 성공 · 실패</td></tr>
+  <tr><td>8</td><td>손 감지 → 진열대 정지, 팔 움직임</td></tr>
+  <tr><td>9</td><td>손 뗌 → 팔 멈춤, 진열대 다시 회전</td></tr>
+  <tr><td>10</td><td>과열 → 밝기 절반</td></tr>
+  <tr><td>11 · 12</td><td>진열대 버튼 → 켬 · 끔</td></tr>
+</table>
+</div>
+</div>
+
+<h2>4.5 오류 처리</h2>
+<h3>UNO 가 보내는 ERROR 번호</h3>
+<table>
+  <tr><th>번호</th><th>뜻</th><th>원인</th><th>UNO 동작</th></tr>
+  <tr><td>1</td><td>LEN 너무 큼</td><td>LEN &gt; 16</td><td>패킷 버리고 STX 기다림</td></tr>
+  <tr><td>2</td><td>ETX 아님</td><td>끝 바이트가 0x03 이 아님</td><td>패킷 버림</td></tr>
+  <tr><td>3</td><td>체크섬 틀림</td><td>전송 중 바이트 손상</td><td>패킷 버림</td></tr>
+  <tr><td>4</td><td>시간 초과</td><td>패킷 도중 100ms 동안 바이트 없음 (잘린 패킷)</td><td>패킷 버림</td></tr>
+  <tr><td>5</td><td>없는 명령</td><td>표에 없는 CMD</td><td>실행 안 함</td></tr>
+  <tr><td>6</td><td>LEN 틀림</td><td>명령에 정해진 LEN 과 다름</td><td>실행 안 함</td></tr>
+  <tr><td>7</td><td>값 범위 밖</td><td>CALIBRATE ≥ 2, 밝기 &lt; 10, 서보 각도 범위 밖, 진열대 속도 1 ~ 89</td><td>실행 안 함</td></tr>
+  <tr><td>8</td><td>물체 없음</td><td>측정값이 너무 작음</td><td>무드등 색 유지</td></tr>
+  <tr><td>9</td><td>(사용 안 함)</td><td>예전 버전 번호. 비워 둠</td><td></td></tr>
+</table>
+<h3>PC 쪽 처리</h3>
+<table>
+  <tr><th>상황</th><th>PC 동작</th></tr>
+  <tr><td>500ms 안에 ACK / ERROR 가 없음</td><td>같은 패킷을 다시 보냄, 최대 3번 시도 후 "응답 없음"</td></tr>
+  <tr><td>응답을 기다리는 중 다른 명령</td><td>보내지 않음 (한 번에 하나)</td></tr>
+  <tr><td>받은 패킷의 체크섬 · ETX 틀림, 시간 초과</td><td>버리고 통신 기록에 빨간 줄</td></tr>
+  <tr><td>STATUS 가 10초 넘게 안 옴</td><td>"응답 없음!" 표시</td></tr>
+  <tr><td>입력값이 범위 밖</td><td>보내지 않고 경고</td></tr>
+</table>
+<p>DHT22 읽기(약 5ms)와 NeoPixel 전송(약 0.64ms) 동안은 인터럽트가 꺼져 바이트를 놓칠 수 있다. 놓치면 UNO 는 체크섬 · 시간 초과로 버리고, PC 는 ACK 가 없으므로 재전송한다.</p>
+
+<!-- ============================== 5 ============================== -->
+<h1>5. 코드 체계도</h1>
+
+<h2>5.1 파일 구성</h2>
+<table>
+  <tr><th style="width:32%">파일</th><th>내용</th></tr>
+  <tr><td><code>platformio.ini</code></td><td>env <code>lamp</code> (본체), <code>test</code> (0단계 색 측정 테스트). 라이브러리 버전 고정</td></tr>
+  <tr><td><code>src/lamp/main.cpp</code></td><td>본체 펌웨어. 구역 15개 (5.2)</td></tr>
+  <tr><td><code>src/test/main.cpp</code></td><td>색이 구분되는지, 조도센서 반응 시간 확인용 테스트 (시리얼 표 출력)</td></tr>
+  <tr><td><code>include/protocol.h</code></td><td>UART 번호 : 명령 · 응답 · flags · 오류 · EVENT</td></tr>
+  <tr><td><code>pc/index.html</code></td><td>PC 제어판 (Web Serial, 설치 없음)</td></tr>
+  <tr><td><code>pc/protocol.js</code> · <code>pc/test_protocol.js</code></td><td>PC 쪽 패킷 만들기 · 받기 상태 기계, 그 시험 18개 (<code>node pc/test_protocol.js</code>)</td></tr>
+  <tr><td><code>monitor/filter_lamp.py</code></td><td>VS Code 시리얼 모니터에서 패킷을 풀어 보여 주는 PlatformIO 필터</td></tr>
+  <tr><td><code>docs/</code></td><td>프로토콜 명세서, 배선도, 블록 다이어그램, 질의응답 준비</td></tr>
+</table>
+
+<h2>5.2 구역과 함수 (<code>src/lamp/main.cpp</code>)</h2>
+<table>
+  <tr><th style="width:5%">구역</th><th style="width:24%">내용</th><th>함수</th><th style="width:10%">차시</th></tr>
+  <tr><td>1 ~ 3</td><td>핀, 설정값, 보정 기준값</td><td><code>BLACK_REF</code>, <code>WHITE_REF</code>, <code>SAT_CUT</code>, <code>ARM_*</code>, <code>CDS_*</code></td><td></td></tr>
+  <tr><td>4</td><td>UART 보내기</td><td><code>send_packet</code>, <code>send_ack</code>, <code>send_error</code>, <code>send_event</code></td><td>4 · 5</td></tr>
+  <tr><td>5</td><td>스위치 · 인터럽트</td><td><code>read_switches</code> (20ms 채터링 제거), <code>ISR(INT1_vect)</code>, <code>table_button</code></td><td>2 · 12</td></tr>
+  <tr><td>6</td><td>서보 2개</td><td><code>servo_move</code>, <code>arm_move</code>, <code>servo_busy</code>, <code>wait_servo_gap</code>, <code>servo_rest</code>, <code>servo_wait</code></td><td>10</td></tr>
+  <tr><td>7</td><td>부저</td><td><code>play</code></td><td>6</td></tr>
+  <tr><td>8</td><td>무드등 + LED</td><td><code>set_lamp</code>, <code>pot_update</code>, <code>lamp_update</code>, <code>led_update</code></td><td>5 · 7</td></tr>
+  <tr><td>9</td><td>색 재기 · 색 보정</td><td><code>read_cds</code>, <code>ring_fill</code>, <code>measure</code>, <code>to_color</code></td><td>5 · 7</td></tr>
+  <tr><td>10</td><td>초음파 : 팔 조절 · 손 정지</td><td><code>read_distance</code>, <code>sonar_update</code></td><td>9</td></tr>
+  <tr><td>11</td><td>진열대 (릴레이 + TB6612)</td><td><code>motor_forward</code>, <code>motor_stop</code>, <code>motor_brake</code>, <code>turntable_on</code>, <code>turntable_off</code>, <code>turntable_update</code></td><td>11 · 12</td></tr>
+  <tr><td>12</td><td>측정 순서</td><td><code>pose_measure</code>, <code>pose_end</code>, <code>copy_color</code>, <code>calibrate</code></td><td></td></tr>
+  <tr><td>13</td><td>온습도 · 과열</td><td><code>dht_update</code></td><td>8</td></tr>
+  <tr><td>14</td><td>UART 받기 + 명령 실행</td><td><code>send_status</code>, <code>rx_decode</code>, <code>check</code>, <code>manual_on</code>, <code>run_command</code></td><td>5</td></tr>
+  <tr><td>15</td><td>스위치 처리, setup / loop</td><td><code>handle_switches</code>, <code>setup</code>, <code>loop</code></td><td></td></tr>
+</table>
+
+<h2>5.3 loop() 흐름</h2>
+<pre>loop()
+ ├ rx_decode() → run_command()   PC 명령 (받기 상태 기계) → ACK / ERROR
+ ├ handle_switches()             SW1 측정, SW2 흰 기준, SW3 빈 받침대, 진열대 버튼 표시 확인
+ ├ sonar_update()    100ms 마다  손을 대고 있는 동안 팔 2°씩, 손 정지
+ ├ dht_update()      5초 마다    온습도, 40℃ 넘으면 과열
+ ├ pot_update()                  가변저항 → 무드등 밝기 (8 넘게 바뀔 때만)
+ ├ turntable_update()            진열대 버튼 · 손 · PC 에 따라 켜고 끄기
+ ├ servo_rest()                  조도센서 서보가 멈췄으면 신호 끊기
+ ├ lamp_update()                 색 · 밝기가 바뀌었을 때만 링 다시 켜기 (서보 펄스 사이에)
+ ├ led_update()                  채도만큼 밝게 / 경보 깜빡임
+ └ send_status()     1초마다     PC 로 STATUS</pre>
+<p><code>delay()</code> 는 측정(색을 바꾸고 기다리기, 약 3초)과 진열대를 켜고 끌 때만 쓰고, 나머지는 <code>millis()</code> 로 간격을 잰다.</p>
+
+<h2>5.4 ISR 과 loop() 의 관계</h2>
+<pre> D3 버튼을 누름 (하강 엣지) → 하드웨어가 INTF1 플래그를 켬
+      ▼
+ ISR(INT1_vect)            loop() 를 잠깐 멈추고 실행 (몇 µs)
+  ├ 250ms 안의 두 번째 엣지는 버림 (채터링)
+  └ table_pressed = true   ← volatile 변수에 표시만
+      ▼  ISR 이 끝나면 loop() 가 하던 자리로 돌아감
+ loop() → handle_switches() → table_button()
+  ├ 인터럽트를 잠깐 끄고 표시를 읽고 지움 (읽는 도중 ISR 이 끼지 않게)
+  └ 진열대 켬 ↔ 끔, EVENT 11 / 12, 부저</pre>
+<ul>
+  <li>설정 : <code>EICRA</code> 의 ISC11 = 1, ISC10 = 0 (하강 엣지), <code>EIFR</code> 에 1 을 써서 남은 플래그를 지우고, <code>EIMSK</code> 의 INT1 을 켠다.</li>
+  <li>ISR 은 짧게 표시만 남긴다. 진열대를 끌 때는 모터 정지 후 0.5초 기다렸다가 릴레이를 떼야 하므로 (<code>delay</code> 필요) loop() 가 처리한다.</li>
+  <li>NeoPixel · DHT22 가 인터럽트를 잠깐 꺼도, 그동안 눌린 버튼은 INTF1 에 남아 있다가 다시 켜지는 순간 ISR 이 실행된다.</li>
+  <li>라이브러리 안의 인터럽트 : <code>Serial</code> 수신 (USART_RX, 64바이트 버퍼), <code>Servo</code> (Timer1 비교 일치), <code>millis()</code> (Timer0 오버플로), <code>tone()</code> (Timer2).</li>
+</ul>
+
+<h2>5.5 타이머 사용</h2>
+<table>
+  <tr><th style="width:14%">타이머</th><th>쓰는 곳</th></tr>
+  <tr><td>Timer0</td><td><code>millis()</code>, <code>analogWrite()</code> D5 (LED) · D6 (모터 PWMA)</td></tr>
+  <tr><td>Timer1</td><td><code>Servo</code> 라이브러리 (서보 2개). 20ms 마다 TCNT1 을 0 으로 되돌리고 앞 5ms 안에 펄스를 낸다.
+  NeoPixel · DHT22 가 인터럽트를 끄면 펄스가 길어져 서보가 튀므로, <code>wait_servo_gap()</code> 이 TCNT1 이 6 ~ 8ms 일 때까지 기다렸다가 전송한다</td></tr>
+  <tr><td>Timer2</td><td><code>tone()</code> (부저)</td></tr>
+</table>
+
+<h2>5.6 상태 전이</h2>
+<h3>① UART 받기 상태 기계</h3>
+<p>4.2 의 그림 (WAIT_STX → GET_CMD → GET_LEN → GET_DATA → GET_SUM → WAIT_ETX). UNO 와 PC 가 같은 상태 기계를 쓴다.</p>
+<h3>② 측정 순서 (SW1 · SW2 · SW3, MEASURE · CALIBRATE)</h3>
+<pre>대기 ─(스위치 / 명령)→ 자세 잡기 : 수동 모드 풀기, 진열대 멈춤
+                       → 팔이 65° 가 아니면 팔 먼저 65° (EVENT 4), 흔들림 멎을 때까지 0.5초
+                       → 그다음 조도센서 20° 로 내림 (팔과 조도센서는 한 번에 하나씩)
+      → 재기 : 링 끔 → R → 끔 → G → 끔 → B → 끔 (주변광은 앞뒤 '끔' 평균을 뺌)
+      → 끝 자세 : 팔 0° (EVENT 5) → 팔이 멈춘 뒤 조도센서 160°
+      → RESULT (무드등 색 바꿈) / CAL (보정값) / ERROR 8 (물체 없음) → 대기</pre>
+<h3>③ 초음파로 팔 조절</h3>
+<pre>손 없음 ─(거리 &lt; 10cm, EVENT 8, 진열대 브레이크)→ 손 있음 : 0.1초마다 팔 ±2° (끝에 닿으면 EVENT 4 / 5 후 멈춤)
+손 있음 ─(거리 ≥ 15cm, EVENT 9)→ 손 없음 : 그 각도 유지, 다음 방향 반대로
+(10 ~ 15cm 는 그대로 = 히스테리시스.  수동 모드에서는 이 상태 기계를 쓰지 않는다)</pre>
+<h3>④ 자동 / 수동 모드</h3>
+<pre>자동 ─(SET_ARM · SET_CDS · SET_TABLE)→ 수동 : 모터 3개는 PC 명령으로만, 초음파 · D3 버튼 무시
+수동 ─(AUTO · MEASURE · CALIBRATE · SW1 ~ SW3)→ 자동</pre>
+
+<!-- ============================== 6 ============================== -->
+<h1>6. 사용 설명서</h1>
+
+<h2>6.1 준비물</h2>
+<ul>
+  <li>조립된 카멜레온 무드등 (3D 프린팅 스탠드 · 진열대, 배선 3장), Arduino UNO, USB 케이블, 5V 3A 어댑터</li>
+  <li>PC : VS Code + PlatformIO (업로드용), Chrome 또는 Edge (제어판용)</li>
+  <li>보정용 흰 종이, 측정할 색 물체 (색종이 등)</li>
+</ul>
+
+<h2>6.2 업로드 방법</h2>
+<ol>
+  <li>저장소를 받는다 : <code>git clone https://github.com/k2hop1213/mc2026-chameleon-lamp</code></li>
+  <li>VS Code 에서 폴더를 열면 PlatformIO 가 <code>platformio.ini</code> 에 적힌 버전의 플랫폼 · 라이브러리를 자동으로 받는다.</li>
+  <li>USB 를 꽂고 <code>pio run -e lamp -t upload</code> (또는 하단 상태 표시줄의 → 버튼, env 는 <code>lamp</code>).</li>
+  <li>업로드 전에 PC 제어판 · 시리얼 모니터를 닫는다 (포트는 한 프로그램만 열 수 있다).</li>
+</ol>
+
+<h2>6.3 PC 프로그램 실행</h2>
+<ol>
+  <li>보드를 USB 로 꽂고, 어댑터를 꽂는다.</li>
+  <li><code>pc/index.html</code> 을 Chrome 또는 Edge 로 연다. (안 되면 <code>pc</code> 폴더에서 <code>python -m http.server 8000</code> → <code>http://localhost:8000</code>)</li>
+  <li><b>보드 연결</b> → Arduino Uno (COMx) 선택. 보드가 리셋되고 약 2초 뒤 상태판이 1초마다 바뀌면 연결 성공.</li>
+</ol>
+<img src="pc_panel.png" style="width:92%">
+<div class="fig">그림 4. PC 제어판 (연결 전 화면). 상태 · 측정 · 보정 · 무드등 · 모터 직접 조작 · 통신 기록 · 오류 시험</div>
+<table>
+  <tr><th style="width:18%">화면</th><th>하는 일</th></tr>
+  <tr><td>상태</td><td>팔 · 조도센서 각도, 온습도, 거리, 진열대 속도, 무드등 색 · 밝기, 표시등 (진열대 회전 · 손 정지 · 과열 · 새 보정값 · PC 수동 · 진열대 꺼 둠)</td></tr>
+  <tr><td>측정 · 보정</td><td>측정 (SW1), 흰 기준 (SW2), 빈 받침대 (SW3), PING. 측정 기록, 보정 값 (코드에 붙여 넣을 줄)</td></tr>
+  <tr><td>무드등</td><td>색 (+W), 밝기 보내기</td></tr>
+  <tr><td>모터 직접 조작</td><td>팔 · 조도센서 각도, 진열대 속도 (수동 모드), "자동으로" 로 풀기</td></tr>
+  <tr><td>통신 기록 · 오류 시험</td><td>주고받은 바이트(16진수)와 뜻. 일부러 틀린 패킷(체크섬 · 없는 명령 · LEN · 값 범위 · 잘린 패킷)을 보내 ERROR 응답 확인</td></tr>
+</table>
+
+<h2>6.4 조작 순서</h2>
+<ol>
+  <li><b>처음 한 번 보정</b> : 받침대를 비우고 <b>SW3</b> → 흰 종이를 올리고 <b>SW2</b> → PC "보정 값" 칸의 줄을 <code>src/lamp/main.cpp</code> 의 <code>BLACK_REF</code>, <code>WHITE_REF</code> 에 붙여 넣고 다시 업로드.</li>
+  <li><b>측정</b> : 물건을 받침대 가운데에 올리고 <b>SW1</b>. 팔이 내려와 빛을 막고 약 3초 동안 재면 무드등이 그 색으로 켜진다.</li>
+  <li><b>밝기</b> : 가변저항을 돌린다. <b>팔 높이</b> : 초음파 앞에 손을 대고 있다가 원하는 각도에서 뗀다.</li>
+  <li><b>진열대</b> : D3 버튼으로 켬 / 끔. 손이 가까우면 저절로 멈춘다.</li>
+  <li>PC 에서 색 · 밝기 · 모터를 직접 보내 볼 수 있다. "자동으로" 를 누르면 원래대로.</li>
+</ol>
+
+<h2>6.5 문제 해결</h2>
+<table>
+  <tr><th style="width:34%">증상</th><th>원인 · 해결</th></tr>
+  <tr><td>업로드 "could not open port … PermissionError"</td><td>PC 제어판이나 시리얼 모니터가 포트를 잡고 있다 → 연결 끊기 / 닫고 다시 업로드</td></tr>
+  <tr><td>업로드 "programmer is not responding"</td><td>보드가 연결되지 않아 다른 COM 포트(블루투스)로 올리려 한 것 → USB 를 다시 꽂고 <code>pio device list</code> 로 포트 확인</td></tr>
+  <tr><td>제어판 "보드 연결" 이 안 됨</td><td>Chrome / Edge 가 아니거나 file:// 제한 → <code>python -m http.server</code> 로 열기</td></tr>
+  <tr><td>시리얼 모니터에 특수문자만 나옴</td><td>본체는 바이너리 패킷을 보낸다 → <code>monitor_filters = lamp</code> (기본 설정) 로 풀어서 보기</td></tr>
+  <tr><td>ERROR 8 (물체 없음)</td><td>받침대가 비었거나 너무 어두운 물체. 보정을 다시 하고 차광통을 씌운다</td></tr>
+  <tr><td>색이 한쪽으로 치우침</td><td>보정값이 맞지 않음 → SW3, SW2 로 다시 보정. 색이 너무 진하거나 연하면 <code>SAT_CUT</code> (0.7) 조절</td></tr>
+  <tr><td>켜자마자 팔이 0° 로 올라감, 진열대가 안 돎</td><td>초음파 앞 10cm 안에 무언가 있음 (손 정지 상태). 센서 앞을 비운다</td></tr>
+  <tr><td>진열대가 안 돎</td><td>상태판의 "진열대 꺼 둠" (D3 버튼으로 켜기), "PC 수동" ("자동으로" 누르기), 어댑터 · 릴레이 점퍼 H 확인</td></tr>
+  <tr><td>서보가 떨리거나 튐</td><td>서보 V+ 가 어댑터에 연결됐는지, GND 공통인지 확인. 펌웨어는 서보 펄스 사이에만 링 · DHT22 를 처리한다</td></tr>
+  <tr><td>"응답 없음" (재전송 3번 실패)</td><td>보드 리셋 중이거나 케이블 문제. 연결 끊기 → 다시 연결</td></tr>
+</table>
+
+<!-- ============================== 7 ============================== -->
+<h1>7. 시험 결과</h1>
+<h2>7.1 프로토콜 시험 (<code>node pc/test_protocol.js</code>)</h2>
+<p>패킷 만들기, DATA 안의 0x02/0x03, 체크섬 · ETX 오류, 시간 초과, 쓰레기 바이트, 최대 길이 · LEN 초과, STATUS · CAL · RESULT 해석, 모터 명령 패킷 — <b>18개 모두 통과</b>.</p>
+<h2>7.2 보드에서 확인한 것</h2>
+<ul>
+  <li>STATUS 1초 주기 수신, 온습도 · 초음파 거리 · 팔 / 조도센서 각도 · 진열대 속도 · 밝기 값이 실제 상태와 일치</li>
+  <li>가변저항 → 무드등 밝기 0 ~ 255, 진열대 기본 속도 150</li>
+  <li>서보가 가변저항을 돌릴 때 튀던 문제를 Timer1 프레임에 맞춘 전송(<code>wait_servo_gap</code>)으로 해결</li>
+  <li>측정 · 보정 시 팔 → 조도센서 순서로 따로 움직임</li>
+</ul>
+<h2>7.3 측정 기록</h2>
+<table>
+  <tr><th></th><th>R</th><th>G</th><th>B</th></tr>
+  <tr><td>검정 (빈 받침대, SW3)</td><td class="fill">　</td><td class="fill">　</td><td class="fill">　</td></tr>
+  <tr><td>흰색 (흰 종이, SW2)</td><td class="fill">　</td><td class="fill">　</td><td class="fill">　</td></tr>
+</table>
+<table>
+  <tr><th>색종이</th><th>맞음 / 10</th><th>틀린 경우 무엇으로</th></tr>
+  <tr><td>빨강</td><td></td><td></td></tr>
+  <tr><td>초록</td><td></td><td></td></tr>
+  <tr><td>파랑</td><td></td><td></td></tr>
+  <tr><td>노랑</td><td></td><td></td></tr>
+</table>
+
+<!-- ============================== 8 ============================== -->
+<h2>참고 자료</h2>
+<ul>
+  <li>마이크로컨트롤러응용 2026 강의자료 및 실습 코드 1 ~ 12차시 (UART 패킷 형식은 5차시 프로토콜 실습, 외부 인터럽트는 2차시, 채터링 제거는 12차시 방식)</li>
+  <li>Arduino 레퍼런스 : <code>analogRead</code>, <code>analogWrite</code>, <code>tone</code>, <code>pulseInLong</code>, Servo 라이브러리 (arduino-libraries/Servo 1.2.2)</li>
+  <li>ATmega328P 데이터시트 : 외부 인터럽트 (EICRA, EIMSK, EIFR), Timer1</li>
+  <li>Adafruit NeoPixel 1.15.5, Adafruit DHT sensor library 1.4.6</li>
+  <li>TB6612FNG 데이터시트 (정지 · 브레이크 진리표), HC-SR04 · SG90 · GL5528 데이터시트</li>
+  <li>Web Serial API (MDN) : <code>navigator.serial</code></li>
+  <li>코드 작성에 AI(Claude)를 보조로 사용했고, 모든 코드를 직접 읽고 설명할 수 있도록 정리했다.</li>
+</ul>
+
+</body>
+</html>
