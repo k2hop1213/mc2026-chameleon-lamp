@@ -2,7 +2,8 @@
   기말 프로젝트 - 카멜레온 무드등
 
   켤 때 : 팔이 측정 각도(65도)로 내려와 있다.
-  손    : 초음파에 손을 댈 때마다 팔이 0도(끝까지 올림) <-> 65도(내림) 로 바뀐다.
+  손    : 초음파에 손을 대고 있는 동안 팔이 조금씩 움직이고, 떼면 그 각도에서 멈춘다.
+          다음에 손을 대면 반대 방향으로 (0도 = 끝까지 올림 ~ 65도 = 내림).
   평소 : 스탠드 무드등. 가변저항 = 무드등(링) 밝기.  아래 진열대는 정해진 속도로 돈다 (손이 10cm 안이면 멈춤).
   측정 : 팔이 65도가 아니면 65도로 내려 빛을 막고 색을 잰다.  끝나면 팔을 0도(끝까지)로 올린다.
 
@@ -77,9 +78,10 @@ const int ARM_MAX = 65;     //         = 측정 각도.  이보다 크면 너무
 const int ARM_MEASURE = 65; // 서보2 : 측정 각도 (내려와서 빛을 막음).  켤 때도 이 각도
 const int ARM_UP = 0;       // 서보2 : 끝까지 올라간 자세 (측정이 끝날 때, 손으로 올릴 때)
 const int ARM_SETTLE_MS = 500; // 팔이 내려온 뒤 흔들림이 멎을 때까지 더 기다림
+const int ARM_STEP = 2;        // 손을 대고 있는 동안 0.1초마다 움직이는 각도 (0 -> 65 약 3초)
 
 const int TABLE_DUTY = 150;   // 진열대 속도 (90 ~ 255, 90 보다 낮으면 출발 못 함)
-const int HAND_STOP_CM = 10;  // 손이 이보다 가까워지면 팔 0 <-> 65 바꾸기 + 진열대 정지
+const int HAND_STOP_CM = 10;  // 손이 이보다 가까우면 팔이 조금씩 움직임 + 진열대 정지
 const int HAND_CLEAR_CM = 15; // 이보다 멀어지면 다시 회전
 const float OVERHEAT_C = 40.0; // 이보다 뜨거우면 밝기 절반
 
@@ -339,11 +341,12 @@ bool to_color(const int raw[3], byte rgbw[4]) {
 }
 
 // =============================================================
-//  10. 초음파 : 손을 대면 팔 올림 <-> 내림 · 진열대 정지 (9차시)
+//  10. 초음파 : 손을 대고 있는 동안 팔이 조금씩 움직임 · 진열대 정지 (9차시)
 // =============================================================
 int distance = 999; // 마지막 거리 cm (999 = 없음)
 bool hand_stop = false;
 unsigned long last_sonar = 0;
+int arm_dir = -1; // 손을 대면 팔이 움직일 방향 (-1 = 올림, +1 = 내림).  켤 때 65도 -> 올림부터
 
 int read_distance() {
   digitalWrite(TRIG_PIN, LOW);
@@ -369,21 +372,31 @@ void sonar_update() {
     return;
   }
 
-  // 손이 10cm 안으로 들어온 순간 : 진열대 정지 + 팔 0 <-> 65 바꾸기
-  // 15cm 밖으로 나갔다가 다시 들어와야 또 바뀐다 (손을 대고 있는 동안 계속 바뀌지 않게)
-  if (!hand_stop && distance < HAND_STOP_CM) {
-    hand_stop = true;
-    send_event(EVT_HAND_STOP);
-    if (arm_angle == ARM_UP) {
-      arm_move(ARM_MEASURE);
-      send_event(EVT_ARM_DOWN);
-    } else {
-      arm_move(ARM_UP);
-      send_event(EVT_ARM_UP);
+  // 손이 10cm 안에 있는 동안 : 진열대 정지 + 0.1초마다 팔 ARM_STEP 도씩 움직임
+  // 손을 떼면 (15cm 밖) 그 각도에서 멈추고, 다음에 손을 대면 반대로 움직인다
+  if (distance < HAND_STOP_CM) {
+    if (!hand_stop) { // 손이 들어온 순간
+      hand_stop = true;
+      send_event(EVT_HAND_STOP);
+      play(SOUND_STEP, 120);
+      if (arm_angle <= ARM_MIN) { // 끝에 있으면 반대쪽으로
+        arm_dir = 1;
+      } else if (arm_angle >= ARM_MAX) {
+        arm_dir = -1;
+      }
     }
-    play(SOUND_STEP, 120);
-  } else if (hand_stop && distance >= HAND_CLEAR_CM) {
+    int next = constrain(arm_angle + arm_dir * ARM_STEP, ARM_MIN, ARM_MAX);
+    if (next != arm_angle) {
+      arm_move(next);
+      if (next == ARM_MIN) {
+        send_event(EVT_ARM_UP); // 끝까지 올라감
+      } else if (next == ARM_MAX) {
+        send_event(EVT_ARM_DOWN); // 65도까지 내려옴
+      }
+    }
+  } else if (hand_stop && distance >= HAND_CLEAR_CM) { // 손을 뗀 순간
     hand_stop = false;
+    arm_dir = -arm_dir; // 다음에는 반대 방향
     send_event(EVT_HAND_CLEAR);
   }
 }
