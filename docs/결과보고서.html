@@ -238,10 +238,30 @@
   <tr><td>4</td><td>시간 초과</td><td>패킷 도중 100ms 동안 바이트 없음 (잘린 패킷)</td><td>패킷 버림</td></tr>
   <tr><td>5</td><td>없는 명령</td><td>표에 없는 CMD</td><td>실행 안 함</td></tr>
   <tr><td>6</td><td>LEN 틀림</td><td>명령에 정해진 LEN 과 다름</td><td>실행 안 함</td></tr>
-  <tr><td>7</td><td>값 범위 밖</td><td>CALIBRATE ≥ 2, 밝기 &lt; 10, 서보 각도 범위 밖, 진열대 속도 1 ~ 89</td><td>실행 안 함</td></tr>
+  <tr><td>7</td><td>값 범위 밖</td><td>CALIBRATE ≥ 2, 밝기 &lt; 10, 팔 0 ~ 65 밖, 조도센서 20 ~ 160 밖, 진열대 속도 1 ~ 89</td><td>실행 안 함</td></tr>
   <tr><td>8</td><td>물체 없음</td><td>측정값이 너무 작음</td><td>무드등 색 유지</td></tr>
-  <tr><td>9</td><td>(사용 안 함)</td><td>예전 버전 번호. 비워 둠</td><td></td></tr>
+  <tr><td>9</td><td>조도센서 이상</td><td>측정 값이 모두 5 미만 (선 빠짐) 또는 1018 초과 (포화)</td><td>무드등 색 · 보정 값 유지</td></tr>
 </table>
+<h3>입력 범위와 예외 처리 (모든 입력)</h3>
+<table>
+  <tr><th style="width:24%">입력</th><th style="width:30%">정상 범위</th><th>범위 밖일 때</th></tr>
+  <tr><td>PC CALIBRATE</td><td>0 (검정), 1 (흰색)</td><td>ERROR 7, 실행 안 함</td></tr>
+  <tr><td>PC SET_COLOR R G B W</td><td>각 0 ~ 255</td><td>바이트라 범위 밖이 없음. PC 는 W 칸의 빈칸 · 소수 · 음수 · 256 이상을 보내지 않음</td></tr>
+  <tr><td>PC SET_BRIGHT</td><td>10 ~ 255 (BRIGHT_MIN)</td><td>ERROR 7</td></tr>
+  <tr><td>PC SET_ARM</td><td>0 ~ 65 (ARM_MIN ~ ARM_MAX)</td><td>ERROR 7 (기구 보호)</td></tr>
+  <tr><td>PC SET_CDS</td><td>20 ~ 160 (CDS_DOWN ~ CDS_UP)</td><td>ERROR 7 (기구 보호)</td></tr>
+  <tr><td>PC SET_TABLE</td><td>0 (멈춤), 90 ~ 255 (TABLE_MIN)</td><td>ERROR 7 (1 ~ 89 는 모터가 출발 못 함)</td></tr>
+  <tr><td>모든 명령의 LEN · CMD</td><td>명령표의 LEN, 표에 있는 CMD</td><td>ERROR 6, ERROR 5</td></tr>
+  <tr><td>조도센서 (A3)</td><td>측정 7번 중 가장 큰 값 ≥ 5, 모든 값 ≤ 1018</td><td>ERROR 9, 무드등 색 · 보정 값 그대로 (선 빠짐 · 포화)</td></tr>
+  <tr><td>흰색 보정 값</td><td>흰색 - 검정 ≥ 10 (CAL_MIN_GAP)</td><td>EVENT 7, 보정 값 그대로 (종이 없음 · 빛 샘)</td></tr>
+  <tr><td>측정값 합</td><td>≥ 0.15 (EMPTY_TOTAL)</td><td>ERROR 8 (물체 없음), 무드등 색 그대로</td></tr>
+  <tr><td>초음파 (D13)</td><td>2 ~ 150cm</td><td>응답 없음 (150cm 넘음) → 999 = 손 없음</td></tr>
+  <tr><td>DHT22 (D2)</td><td>-40 ~ 80℃, 0 ~ 100%</td><td>읽기 실패와 같이 지난 값 유지. 한 번도 못 읽었으면 STATUS 에 "없음"</td></tr>
+  <tr><td>가변저항 (A1)</td><td>ADC 0 ~ 1023</td><td>map 으로 0 ~ 255 (범위 밖이 없음), 8 넘게 바뀔 때만 따름</td></tr>
+  <tr><td>D3 버튼</td><td>누름 (하강 엣지)</td><td>250ms 안에 다시 들어온 엣지 (채터링) 는 무시</td></tr>
+  <tr><td>SW1 ~ SW3</td><td>누름</td><td>채터링 제거 (12차시 방식)</td></tr>
+</table>
+<p>PC 제어판도 보내기 전에 같은 규칙 (<code>checkCmd</code>) 으로 검사해서 범위 밖이면 보내지 않고, 펌웨어는 PC 를 거치지 않은 패킷도 막도록 한 번 더 검사한다.</p>
 <h3>PC 쪽 처리</h3>
 <table>
   <tr><th>상황</th><th>PC 동작</th></tr>
@@ -249,7 +269,8 @@
   <tr><td>응답을 기다리는 중 다른 명령</td><td>보내지 않음 (한 번에 하나)</td></tr>
   <tr><td>받은 패킷의 체크섬 · ETX 틀림, 시간 초과</td><td>버리고 통신 기록에 빨간 줄</td></tr>
   <tr><td>STATUS 가 10초 넘게 안 옴</td><td>"응답 없음!" 표시</td></tr>
-  <tr><td>입력값이 범위 밖</td><td>보내지 않고 경고</td></tr>
+  <tr><td>입력값이 범위 밖 (모든 명령)</td><td>checkCmd 로 검사, 보내지 않고 이유를 경고</td></tr>
+  <tr><td>받은 STATUS · RESULT · CAL 길이 틀림</td><td>해석하지 않고 버림</td></tr>
 </table>
 <p>DHT22 읽기(약 5ms)와 NeoPixel 전송(약 0.64ms) 동안은 인터럽트가 꺼져 바이트를 놓칠 수 있다. 놓치면 UNO 는 체크섬 · 시간 초과로 버리고, PC 는 ACK 가 없으므로 재전송한다.</p>
 
@@ -264,7 +285,7 @@
   <tr><td><code>src/test/main.cpp</code></td><td>색이 구분되는지, 조도센서 반응 시간 확인용 테스트 (시리얼 표 출력)</td></tr>
   <tr><td><code>include/protocol.h</code></td><td>UART 번호 : 명령 · 응답 · flags · 오류 · EVENT</td></tr>
   <tr><td><code>pc/index.html</code></td><td>PC 제어판 (Web Serial, 설치 없음)</td></tr>
-  <tr><td><code>pc/protocol.js</code> · <code>pc/test_protocol.js</code></td><td>PC 쪽 패킷 만들기 · 받기 상태 기계, 그 시험 18개 (<code>node pc/test_protocol.js</code>)</td></tr>
+  <tr><td><code>pc/protocol.js</code> · <code>pc/test_protocol.js</code></td><td>PC 쪽 패킷 만들기 · 받기 상태 기계, 그 시험 28개 (<code>node pc/test_protocol.js</code>)</td></tr>
   <tr><td><code>monitor/filter_lamp.py</code></td><td>VS Code 시리얼 모니터에서 패킷을 풀어 보여 주는 PlatformIO 필터</td></tr>
   <tr><td><code>docs/</code></td><td>프로토콜 명세서, 배선도, 블록 다이어그램, 질의응답 준비</td></tr>
 </table>
@@ -407,7 +428,7 @@
 <!-- ============================== 7 ============================== -->
 <h1>7. 시험 결과</h1>
 <h2>7.1 프로토콜 시험 (<code>node pc/test_protocol.js</code>)</h2>
-<p>패킷 만들기, DATA 안의 0x02/0x03, 체크섬 · ETX 오류, 시간 초과, 쓰레기 바이트, 최대 길이 · LEN 초과, STATUS · CAL · RESULT 해석, 모터 명령 패킷 — <b>18개 모두 통과</b>.</p>
+<p>패킷 만들기, DATA 안의 0x02/0x03, 체크섬 · ETX 오류, 시간 초과, 쓰레기 바이트, 최대 길이 · LEN 초과, STATUS · CAL · RESULT 해석, 모터 명령 패킷, 보내기 전 범위 검사 — <b>28개 모두 통과</b>.</p>
 <h2>7.2 보드에서 확인한 것</h2>
 <ul>
   <li>STATUS 1초 주기 수신, 온습도 · 초음파 거리 · 팔 / 조도센서 각도 · 진열대 속도 · 밝기 값이 실제 상태와 일치</li>
