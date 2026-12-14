@@ -195,6 +195,25 @@ bool servo_busy() {
   return millis() - servo_moved < 600;
 }
 
+// NeoPixel 전송 (약 0.7ms) · DHT22 읽기 (약 5ms) 는 인터럽트를 꺼서, 그때 서보 펄스가 나가면
+// 펄스가 길어져 서보가 확 돈다 (가변저항을 돌려 링을 다시 켤 때마다).
+// Servo 라이브러리는 20ms 마다 Timer1 (TCNT1, 0.5us 단위) 을 0 으로 되돌리고 앞쪽 약 5ms 안에
+// 펄스 2개를 낸다 -> 펄스가 다 끝난 6 ~ 8ms 지점에서 시작하면 다음 펄스 (20ms) 전에 끝난다.
+void wait_servo_gap() {
+  if (!servo_arm.attached() && !servo_cds.attached()) {
+    return;
+  }
+  unsigned long start = micros();
+  while (micros() - start < 25000) { // 한 프레임 (20ms) 안에 반드시 온다
+    noInterrupts(); // 16비트 레지스터를 한 번에 읽기
+    unsigned int t = TCNT1;
+    interrupts();
+    if (t > 12000 && t < 16000) { // 6 ~ 8ms
+      return;
+    }
+  }
+}
+
 void servo_rest() {
   if (!servo_busy() && servo_cds.attached()) {
     servo_cds.detach(); // 팔은 끊지 않는다
@@ -266,6 +285,7 @@ void lamp_update() {
     ring.setPixelColor(i, ring.Color(target[0] * level / 255, target[1] * level / 255,
                                      target[2] * level / 255, target[3] * level / 255));
   }
+  wait_servo_gap();
   ring.show();
   lamp_changed = false;
 }
@@ -295,6 +315,7 @@ void ring_fill(byte r, byte g, byte b) {
   for (int i = 0; i < RING_COUNT; i++) {
     ring.setPixelColor(i, ring.Color(r, g, b, 0));
   }
+  wait_servo_gap();
   ring.show();
 }
 
@@ -588,6 +609,7 @@ void dht_update() {
   }
   last_dht = millis();
 
+  wait_servo_gap();
   float t = dht.readTemperature();
   float h = dht.readHumidity();
   if (isnan(t) || isnan(h)) {
