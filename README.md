@@ -6,7 +6,7 @@
 **수업에서 쓴 부품을 전부** 쓰고 (교수님 조건), **PC 제어판과 UART 패킷으로 양방향 통신**한다 (공지 필수 조건).
 
 빌드 / 업로드 : `pio run -e lamp -t upload` (본체), `pio run -e test -t upload` (0단계 테스트)
-PC 프로그램 : `pc/index.html` 을 **Chrome 또는 Edge** 로 열고 "보드 연결" (9600 8N1). 사용법은 [7장](#7-pc-제어판-사용-설명서)
+PC 프로그램 : `pc/index.html` 을 **Chrome 또는 Edge** 로 열고 "보드 연결" (9600 8N1). 사용법은 [6장](#6-pc-제어판-사용-설명서)
 
 | 파일 | 내용 | env |
 |---|---|---|
@@ -16,7 +16,6 @@ PC 프로그램 : `pc/index.html` 을 **Chrome 또는 Edge** 로 열고 "보드 
 | [pc/index.html](pc/index.html) | **PC 제어판** (Web Serial, 설치 없음) | |
 | [pc/protocol.js](pc/protocol.js) · [pc/test_protocol.js](pc/test_protocol.js) | PC 쪽 패킷 만들기 · 받기 상태 기계, 그 시험 (`node pc/test_protocol.js`) | |
 | [docs/protocol.md](docs/protocol.md) | **UART 프로토콜 명세서** | |
-| [docs/질의응답_요약.md](docs/질의응답_요약.md) | **질의응답 준비** : 구역별 한 줄 설명, 예상 질문 22개 | |
 | [docs/결과보고서.pdf](docs/결과보고서.pdf) | **결과보고서** (원본 [결과보고서.html](docs/결과보고서.html), Edge 로 열어 PDF 로 인쇄) | |
 | [docs/block_diagram.svg](docs/block_diagram.svg) | 블록 다이어그램 (입력 → UNO → 출력, PC, 전원) | |
 | [docs/breadboard.svg](docs/breadboard.svg) | 배선도 | |
@@ -242,11 +241,7 @@ loop()
 - 그 전 방식 (가장 작은 값의 70% 를 세 색에서 똑같이 빼기) 은 빨강이 분홍 · 보라 쪽으로 나와 바꿨다.
 - 측정 중 팔 · 조도센서가 한 번에 움직이면 차광 슬리브가 빠져 1도씩 천천히 움직이게 했다 (팔 12ms, 조도센서 5ms).
 
-## 6. 질의응답
-
-[docs/질의응답_요약.md](docs/질의응답_요약.md) 에 구역별 한 줄 설명과 예상 질문 22개를 정리했다.
-
-## 7. PC 제어판 사용 설명서
+## 6. PC 제어판 사용 설명서
 
 1. 보드를 USB 로 PC 에 꽂고, 어댑터를 꽂는다.
 2. **VS Code 시리얼 모니터를 닫는다** (포트는 한 프로그램만 열 수 있다).
@@ -284,7 +279,7 @@ loop()
 
 바이트를 그대로 보려면 `lamp` 를 `hexlify` 로 바꾼다. 시리얼 모니터와 PC 제어판은 동시에 열 수 없다.
 
-## 8. 참고 자료
+## 7. 참고 자료
 
 - 마이크로컨트롤러응용 2026 강의자료 1 ~ 12차시
 - Arduino 레퍼런스 : `analogRead`, `analogWrite`, `tone`, `pulseInLong`, `Servo` 라이브러리 (arduino-libraries/Servo 1.2.2)
@@ -293,7 +288,7 @@ loop()
 - Web Serial API (MDN) : `navigator.serial`
 - 코드 작성에 AI(Claude)를 보조로 사용했고, 모든 코드는 직접 읽고 설명할 수 있도록 정리했다.
 
-## 9. 제출 체크리스트 (마감 12/14 월 23:59, 시연 12/15 화)
+## 8. 제출 체크리스트 (마감 12/14 월 23:59, 시연 12/15 화)
 
 - [ ] 보드 테스트 : 측정 · 보정, 진열대 · 릴레이, 손을 대고 있는 동안 팔 움직임 · 안전 정지, 서보 각도, DHT22, PC 연동 · 오류 시험
 - [x] 보정 값 · 측정 기록 채우기 (5장, 7색 × 10번)
