@@ -19,11 +19,11 @@
     NeoPixel A4   조도센서 A3   가변저항 A1   부저 A2   서보1 A0   서보2 D4
     초음파 Trig A5 / Echo D13   DHT22 D2   LED D5 (Active Low)
     TB6612 PWMA D6, AIN1 D7, AIN2 D8 (STBY -> 5V)   릴레이 IN D9
-    SW1 ~ SW3 D10 ~ D12   UART D0, D1
+    SW1 ~ SW3 D10 ~ D12   진열대 버튼 D3 (INT1)   UART D0, D1
 
   구역
      1 ~ 3  핀, 설정값, 보정 기준값
-     4  UART 보내기          5  스위치            6  서보 2개
+     4  UART 보내기          5  스위치 · 인터럽트  6  서보 2개
      7  부저                 8  무드등 + LED      9  색 재기 (링 + 조도센서)
     10  초음파              11  진열대            12  측정 순서 (팔 내림 -> 재기 -> 팔 올림)
     13  온습도              14  UART 받기 + 명령  15  setup / loop
@@ -53,7 +53,8 @@ const int PWMA_PIN = 6;       // TB6612 속도 (PWM)
 const int AIN1_PIN = 7;       // TB6612 방향
 const int AIN2_PIN = 8;
 const int RELAY_PIN = 9;
-const int SW_PIN[4] = {10, 11, 12, 3}; // SW1 ~ SW3, 진열대 버튼 (D3 - 버튼 - GND)
+const int SW_PIN[3] = {10, 11, 12}; // SW1 ~ SW3
+const int TABLE_BTN_PIN = 3;        // 진열대 버튼 : D3 - 버튼 - GND.  D3 = 외부 인터럽트 INT1
 
 const int RING_COUNT = 16;
 const int RELAY_ON = HIGH; // 점퍼 H
@@ -130,14 +131,14 @@ void send_event(byte code) {
 // =============================================================
 //  5. 스위치 : 채터링 제거                         (12차시)
 // =============================================================
-bool sw_last[4] = {HIGH, HIGH, HIGH, HIGH};   // 지난번에 읽은 값
-bool sw_stable[4] = {HIGH, HIGH, HIGH, HIGH}; // 채터링을 걸러낸 값
-unsigned long sw_changed[4];                  // 값이 바뀐 시각
+bool sw_last[3] = {HIGH, HIGH, HIGH};   // 지난번에 읽은 값
+bool sw_stable[3] = {HIGH, HIGH, HIGH}; // 채터링을 걸러낸 값
+unsigned long sw_changed[3];            // 값이 바뀐 시각
 
-// 방금 눌린 스위치를 비트로 돌려준다.  bit0 SW1, bit1 SW2, bit2 SW3, bit3 진열대 버튼
+// 방금 눌린 스위치를 비트로 돌려준다.  bit0 SW1, bit1 SW2, bit2 SW3
 byte read_switches() {
   byte pressed = 0;
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 3; i++) {
     bool sw = digitalRead(SW_PIN[i]);
 
     if (sw != sw_last[i]) { // 값이 바뀌면 시각을 다시 기록
@@ -153,6 +154,30 @@ byte read_switches() {
     }
   }
   return pressed;
+}
+
+// 진열대 버튼 : 외부 인터럽트 INT1 (D3, 누르는 순간 = 하강 엣지)          (2차시)
+// ISR 은 짧게 : 눌렸다는 표시만 남기고, 진열대를 켜고 끄는 일은 loop() 의 handle_switches() 가 한다.
+// 채터링 : 받아들인 뒤 250ms 안에 또 들어오는 엣지는 버린다.
+// NeoPixel · DHT22 가 인터럽트를 잠깐 꺼도, 그동안 들어온 엣지는 플래그에 남아 있다가 켜지면 바로 실행된다.
+volatile bool table_pressed = false;     // ISR 이 쓰고 loop 가 읽으므로 volatile
+volatile unsigned long table_isr_ms = 0;
+
+ISR(INT1_vect) {
+  unsigned long now = millis(); // ISR 안에서 millis() 는 읽기만 (늘어나지 않음)
+  if (now - table_isr_ms >= 250) {
+    table_pressed = true;
+    table_isr_ms = now;
+  }
+}
+
+// 눌렸으면 true 를 돌려주고 표시를 지운다 (읽고 지우는 사이에 ISR 이 끼지 않게)
+bool table_button() {
+  noInterrupts();
+  bool p = table_pressed;
+  table_pressed = false;
+  interrupts();
+  return p;
 }
 
 // =============================================================
@@ -862,7 +887,7 @@ void handle_switches() {
     send_event(EVT_SW3);
     calibrate(0);
   }
-  if ((pressed & 0x08) && !manual) { // 진열대 버튼 : 켬 <-> 끔 (PC 수동 모드에서는 무시)
+  if (table_button() && !manual) { // 진열대 버튼 (인터럽트) : 켬 <-> 끔 (PC 수동 모드에서는 무시)
     table_on = !table_on;
     send_event(table_on ? EVT_TABLE_ON : EVT_TABLE_OFF);
     play(SOUND_STEP, 120);
@@ -881,9 +906,14 @@ void setup() {
   pinMode(LED_PIN, OUTPUT);
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 3; i++) {
     pinMode(SW_PIN[i], INPUT_PULLUP);
   }
+  pinMode(TABLE_BTN_PIN, INPUT_PULLUP);
+  // INT1 : EICRA 의 ISC11 = 1, ISC10 = 0 -> 하강 엣지.  EIFR 로 남은 플래그를 지우고 EIMSK 로 허용
+  EICRA = (EICRA & ~((1 << ISC11) | (1 << ISC10))) | (1 << ISC11);
+  EIFR = (1 << INTF1); // 플래그는 1 을 써야 지워진다
+  EIMSK |= (1 << INT1);
 
   for (byte c = 0; c < 3; c++) { // 보정 기준값
     black_ref[c] = BLACK_REF[c];

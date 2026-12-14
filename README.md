@@ -16,7 +16,7 @@ PC 프로그램 : `pc/index.html` 을 **Chrome 또는 Edge** 로 열고 "보드 
 | [pc/index.html](pc/index.html) | **PC 제어판** (Web Serial, 설치 없음) | |
 | [pc/protocol.js](pc/protocol.js) · [pc/test_protocol.js](pc/test_protocol.js) | PC 쪽 패킷 만들기 · 받기 상태 기계, 그 시험 (`node pc/test_protocol.js`) | |
 | [docs/protocol.md](docs/protocol.md) | **UART 프로토콜 명세서** | |
-| [docs/질의응답_요약.md](docs/질의응답_요약.md) | **질의응답 준비** : 구역별 한 줄 설명, 예상 질문 20개 | |
+| [docs/질의응답_요약.md](docs/질의응답_요약.md) | **질의응답 준비** : 구역별 한 줄 설명, 예상 질문 22개 | |
 | [docs/breadboard.svg](docs/breadboard.svg) | 배선도 | |
 | [docs/카멜레온_무드등_원리.png](docs/카멜레온_무드등_원리.png) | 색 측정 원리 그림 | |
 | [docs/onshape_스탠드_프롬프트.md](docs/onshape_스탠드_프롬프트.md) | 3D 스탠드 모델링 요청문 | |
@@ -51,7 +51,7 @@ PC 프로그램 : `pc/index.html` 을 **Chrome 또는 Edge** 로 열고 "보드 
 | PC 프로그램 | [pc/index.html](pc/index.html) 전용 제어판 : 상태판, 버튼, 측정 기록, 통신 기록, 재전송, 오류 시험 |
 | 입력 2종 이상 | 조도센서, 초음파, DHT22, 가변저항, 스위치 (5종) |
 | 출력 · 구동 2종 이상 | NeoPixel, 서보 2개, DC 모터 + TB6612, 릴레이, 부저, LED (6종) |
-| 인터럽트 · 타이머 · PWM · ADC 중 2가지 이상 | **PWM** `analogWrite` (모터, LED), **ADC** `analogRead` (조도센서, 가변저항), **타이머** `tone`, `Servo`, `millis` |
+| 인터럽트 · 타이머 · PWM · ADC 중 2가지 이상 | **4가지 모두.** **인터럽트** 외부 INT1 (D3 진열대 버튼, `ISR(INT1_vect)`), **PWM** `analogWrite` (모터, LED), **ADC** `analogRead` (조도센서, 가변저항), **타이머** `tone`, `Servo` (Timer1 에 맞춰 링 · DHT22 시점 조절), `millis` |
 | 기구 | 3D 프린팅 스탠드 · 움직이는 팔 · 원뿔 차광통 · 조도센서 승강 · 태양 모양 진열대 |
 | 키트 부품만, AC 220V 없음 | 키트 부품만. 릴레이는 5V 모터 전원만 끊는다 |
 | 모터 · 서보 외부 전원, GND | 서보 · 링 · 모터는 5V 어댑터, GND 공통 (3장) |
@@ -87,7 +87,7 @@ PC 프로그램 : `pc/index.html` 을 **Chrome 또는 Edge** 로 열고 "보드 
 | 릴레이 IN | D9 | DC+ 5V, DC− GND, **점퍼 H** |
 | LED | D5 | LED 중 1개만 (PWM 핀). 나머지 LED 선은 뺀다 |
 | SW1 ~ SW3 | D10 ~ D12 | |
-| 진열대 버튼 | D3 | D3 → 버튼 → GND (내부 풀업). 입력으로만 써서 Timer2 (`tone`) 와 부딪치지 않는다 |
+| 진열대 버튼 | D3 | D3 → 버튼 → GND (내부 풀업). **외부 인터럽트 INT1**. 입력으로만 써서 Timer2 (`tone`) 와 부딪치지 않는다 |
 | UART | D0 · D1 | USB 로 PC 와 연결 (다른 부품을 꽂지 않는다) |
 
 ### 전원
@@ -115,8 +115,8 @@ USB 5V ──→ UNO 5V 핀 ──→ 조도센서 · 가변저항 · 초음파 
 |---|---|---|---|
 | 1 ~ 3 | 핀, 설정값, **보정 기준값** (`BLACK_REF`, `WHITE_REF`) | | |
 | 4 | UART 보내기 | `send_packet`, `send_ack`, `send_error`, `send_event` | 5 |
-| 5 | 스위치 (채터링 제거) | `read_switches` | 12 |
-| 6 | 서보 2개 | `servo_move`, `arm_move`, `servo_busy`, `servo_rest` | 10 |
+| 5 | 스위치 (채터링 제거) · 진열대 버튼 인터럽트 | `read_switches`, `ISR(INT1_vect)`, `table_button` | 2 · 12 |
+| 6 | 서보 2개 | `servo_move`, `arm_move`, `servo_busy`, `servo_wait`, `wait_servo_gap`, `servo_rest` | 10 |
 | 7 | 부저 | `play` | 6 |
 | 8 | 무드등 + LED | `set_lamp`, `lamp_update`, `led_update` | 7 |
 | 9 | 색 재기 · 색 보정 (가장 작은 값을 빼 진하게, 흰색 · 회색은 W LED) | `measure`, `to_color` | 5 · 7 |
@@ -132,13 +132,13 @@ USB 5V ──→ UNO 5V 핀 ──→ 조도센서 · 가변저항 · 초음파 
 ```
 loop()
  ├ rx_decode() → run_command()   PC 명령 (받기 상태 기계) → ACK / ERROR
- ├ handle_switches()             SW1 측정, SW2 흰 기준, SW3 빈 받침대
+ ├ handle_switches()             SW1 측정, SW2 흰 기준, SW3 빈 받침대, 진열대 버튼 표시 확인
  ├ sonar_update()    100ms 마다  손을 대고 있는 동안 팔 움직임, 손 정지
  ├ dht_update()      5초 마다    온습도, 과열
  ├ pot_update()                  가변저항 → 무드등 밝기
- ├ turntable_update()            정해진 속도로 켜고 끄기
+ ├ turntable_update()            진열대 버튼 · 손 · PC 에 따라 켜고 끄기
  ├ servo_rest()                  서보가 멈췄으면 신호 끊기
- ├ lamp_update()                 색 · 밝기가 바뀌었을 때만 링 다시 켜기
+ ├ lamp_update()                 색 · 밝기가 바뀌었을 때만 링 다시 켜기 (서보 펄스 사이에)
  ├ led_update()                  채도만큼 밝게 / 경보 깜빡임
  └ send_status()     1초마다     PC 로 상태
 ```
@@ -146,12 +146,32 @@ loop()
 - `delay()` 는 측정(색 바꾸고 기다리기)과 진열대 켜고 끌 때만 쓴다. 나머지는 `millis()` 로 간격을 잰다.
 - 상태 기계 : UART 받기 (WAIT_STX → … → WAIT_ETX)
 
+### 인터럽트(ISR) 와 loop() 의 관계
+
+```
+ D3 버튼을 누름 (하강 엣지)
+      │  하드웨어가 INTF1 플래그를 켬
+      ▼
+ ISR(INT1_vect)            loop() 를 잠깐 멈추고 실행 (몇 µs)
+  └ 250ms 안의 두 번째 엣지는 버림 (채터링)
+  └ table_pressed = true   ← volatile 변수에 표시만 남김
+      │
+      ▼  ISR 이 끝나면 loop() 가 하던 자리로 돌아감
+ loop() → handle_switches() → table_button()
+  └ 인터럽트를 잠깐 끄고 표시를 읽고 지움 (읽는 도중 ISR 이 끼지 않게)
+  └ 진열대 켬 ↔ 끔, EVENT 11 / 12, 부저
+```
+
+- ISR 은 짧게 표시만 하고, 시간이 걸리는 일 (릴레이 · 모터 · 소리 · UART) 은 loop() 가 한다.
+- NeoPixel · DHT22 가 인터럽트를 잠깐 꺼도, 그동안 눌린 버튼은 INTF1 플래그에 남아 있다가 다시 켜지는 순간 ISR 이 실행된다.
+- 라이브러리 안의 인터럽트 : UART 수신 (`Serial`, USART_RX), `Servo` (Timer1 비교 일치), `millis()` (Timer0 오버플로), `tone()` (Timer2).
+
 ### 타이머 3개
 
 | 타이머 | 쓰는 함수 |
 |---|---|
 | Timer0 | `millis()`, `analogWrite()` D5 (LED) · D6 (모터) |
-| Timer1 | `Servo` 라이브러리 |
+| Timer1 | `Servo` 라이브러리. 20ms 마다 TCNT1 을 0 으로 되돌리고 앞 5ms 에 펄스 → 링 · DHT22 는 펄스가 끝난 6 ~ 8ms 에 시작 (`wait_servo_gap`) |
 | Timer2 | `tone()` |
 
 `tone()` 이 Timer2 를 쓰므로 Timer2 핀(D3)에서는 `analogWrite()` 가 안 된다 → 모터 PWMA 를 D6 에 연결했다.
@@ -193,7 +213,7 @@ loop()
 
 ## 6. 질의응답
 
-[docs/질의응답_요약.md](docs/질의응답_요약.md) 에 구역별 한 줄 설명과 예상 질문 20개를 정리했다.
+[docs/질의응답_요약.md](docs/질의응답_요약.md) 에 구역별 한 줄 설명과 예상 질문 22개를 정리했다.
 
 ## 7. PC 제어판 사용 설명서
 
