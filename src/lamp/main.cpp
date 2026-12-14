@@ -82,6 +82,9 @@ const int ARM_MAX = 65;     //         = 측정 각도.  이보다 크면 너무
 const int ARM_MEASURE = 65; // 서보2 : 측정 각도 (내려와서 빛을 막음).  켤 때도 이 각도
 const int ARM_UP = 0;       // 서보2 : 끝까지 올라간 자세 (측정이 끝날 때, 손으로 올릴 때)
 const int ARM_SETTLE_MS = 500; // 팔이 내려온 뒤 흔들림이 멎을 때까지 더 기다림
+const int ARM_SWEEP_MS = 12;   // 측정 자세로 들어가고 나올 때 팔이 1도 움직이는 시간 (65도 약 0.8초)
+const int CDS_SWEEP_MS = 5;    // 같은 때 조도센서가 1도 움직이는 시간 (140도 약 0.7초)
+                               // 한 번에 확 움직이면 그 충격에 차광 슬리브가 빠진다
 const int ARM_STEP = 2;        // 손을 대고 있는 동안 0.1초마다 움직이는 각도 (0 -> 65 약 3초)
 
 const int TABLE_DUTY = 150;   // 진열대 속도 (90 ~ 255, 90 보다 낮으면 출발 못 함)
@@ -93,8 +96,8 @@ const float OVERHEAT_C = 40.0; // 이보다 뜨거우면 밝기 절반
 //  3. 보정 기준값  (PC 의 "보정 값" 칸을 보고 옮겨 적는다)
 // =============================================================
 // 검정 = 원뿔 통을 씌운 빈 받침대, 흰색 = 흰 종이.  R, G, B 순서
-const int BLACK_REF[3] = {30, 30, 30};
-const int WHITE_REF[3] = {300, 300, 300};
+const int BLACK_REF[3] = {548, 445, 369};   // 2026-12-14 측정 (차광 슬리브 + 원뿔 차광통)
+const int WHITE_REF[3] = {852, 806, 771};
 
 int black_ref[3], white_ref[3]; // 실제로 쓰는 값 (SW3 로 다시 재면 바뀐다)
 bool cal_new = false;           // 다시 쟀다 -> 위에 옮겨 적어야 한다
@@ -210,6 +213,15 @@ void arm_move(int angle) {
 bool manual = false;
 byte table_cmd = 0; // 수동 진열대 속도 (0 = 멈춤)
 int cds_angle = CDS_UP;
+
+// 측정 자세로 들어가고 나올 때만 1도씩 천천히 (머리 · 슬리브가 흔들리지 않게)
+void arm_sweep(int target) {
+  target = constrain(target, ARM_MIN, ARM_MAX);
+  while (arm_angle != target) {
+    arm_move(arm_angle + (target > arm_angle ? 1 : -1));
+    delay(ARM_SWEEP_MS);
+  }
+}
 
 void manual_off() {
   manual = false;
@@ -530,6 +542,15 @@ void turntable_update() {
 // =============================================================
 //  12. 측정 순서 : (팔이 65도가 아니면 내림) -> 재기 -> 팔 끝까지 올림
 // =============================================================
+// 조도센서 슬라이더를 1도씩 천천히
+void cds_sweep(int target) {
+  while (cds_angle != target) {
+    cds_angle += (target > cds_angle) ? 1 : -1;
+    servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
+    delay(CDS_SWEEP_MS);
+  }
+}
+
 // 빛을 막는 자세 : 진열대 멈춤, 조도센서 내림, 팔이 65도가 아닐 때만 65도로
 void pose_measure() {
   manual_off(); // 측정 자세는 정해진 각도로
@@ -537,23 +558,21 @@ void pose_measure() {
     turntable_off();
   }
   if (arm_angle != ARM_MEASURE) { // 1) 팔 먼저
-    arm_move(ARM_MEASURE);
+    arm_sweep(ARM_MEASURE);
     send_event(EVT_ARM_DOWN);
     servo_wait();
     delay(ARM_SETTLE_MS); // 머리가 흔들림을 멈출 때까지
   }
-  cds_angle = CDS_DOWN; // 2) 그다음 조도센서
-  servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
+  cds_sweep(CDS_DOWN); // 2) 그다음 조도센서
   servo_wait();
 }
 
 // 측정이 끝나면 팔을 끝까지 올리고 조도센서도 링 높이로
 void pose_end() {
-  arm_move(ARM_UP); // 1) 팔 먼저
+  arm_sweep(ARM_UP); // 1) 팔 먼저
   send_event(EVT_ARM_UP);
   servo_wait();
-  cds_angle = CDS_UP; // 2) 그다음 조도센서
-  servo_move(servo_cds, SERVO_CDS_PIN, cds_angle);
+  cds_sweep(CDS_UP); // 2) 그다음 조도센서
 }
 
 // 재서 무드등을 그 색으로.  PC 로 RESULT (물체가 없으면 ERROR 8)
