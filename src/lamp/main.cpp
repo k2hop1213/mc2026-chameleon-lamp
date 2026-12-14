@@ -5,6 +5,7 @@
   손    : 초음파에 손을 대고 있는 동안 팔이 조금씩 움직이고, 떼면 그 각도에서 멈춘다.
           다음에 손을 대면 반대 방향으로 (0도 = 끝까지 올림 ~ 65도 = 내림).
   평소 : 스탠드 무드등. 가변저항 = 무드등(링) 밝기.  아래 진열대는 정해진 속도로 돈다 (손이 10cm 안이면 멈춤).
+  D3 버튼 : 진열대 켬 <-> 끔 (켤 때는 켜짐)
   측정 : 팔이 65도가 아니면 65도로 내려 빛을 막고 색을 잰다.  끝나면 팔을 0도(끝까지)로 올린다.
 
   SW1 : 측정 -> 무드등을 그 색으로
@@ -52,7 +53,7 @@ const int PWMA_PIN = 6;       // TB6612 속도 (PWM)
 const int AIN1_PIN = 7;       // TB6612 방향
 const int AIN2_PIN = 8;
 const int RELAY_PIN = 9;
-const int SW_PIN[3] = {10, 11, 12}; // SW1 ~ SW3
+const int SW_PIN[4] = {10, 11, 12, 3}; // SW1 ~ SW3, 진열대 버튼 (D3 - 버튼 - GND)
 
 const int RING_COUNT = 16;
 const int RELAY_ON = HIGH; // 점퍼 H
@@ -127,14 +128,14 @@ void send_event(byte code) {
 // =============================================================
 //  5. 스위치 : 채터링 제거                         (12차시)
 // =============================================================
-bool sw_last[3] = {HIGH, HIGH, HIGH};   // 지난번에 읽은 값
-bool sw_stable[3] = {HIGH, HIGH, HIGH}; // 채터링을 걸러낸 값
-unsigned long sw_changed[3];            // 값이 바뀐 시각
+bool sw_last[4] = {HIGH, HIGH, HIGH, HIGH};   // 지난번에 읽은 값
+bool sw_stable[4] = {HIGH, HIGH, HIGH, HIGH}; // 채터링을 걸러낸 값
+unsigned long sw_changed[4];                  // 값이 바뀐 시각
 
-// 방금 눌린 스위치를 비트로 돌려준다.  bit0 SW1, bit1 SW2, bit2 SW3
+// 방금 눌린 스위치를 비트로 돌려준다.  bit0 SW1, bit1 SW2, bit2 SW3, bit3 진열대 버튼
 byte read_switches() {
   byte pressed = 0;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     bool sw = digitalRead(SW_PIN[i]);
 
     if (sw != sw_last[i]) { // 값이 바뀌면 시각을 다시 기록
@@ -405,6 +406,7 @@ void sonar_update() {
 //  11. 진열대 : 릴레이 + TB6612                  (11 · 12차시)
 // =============================================================
 bool turning = false; // 진열대가 도는 중 (= 릴레이 ON)
+bool table_on = true; // 진열대 버튼 (D3) 으로 켬 / 끔.  켤 때는 켜짐
 byte duty = 0;        // 지금 속도 0 ~ 255
 
 void motor_forward(byte d) {
@@ -446,14 +448,14 @@ void turntable_off() {
 }
 
 void turntable_update() {
-  // 평소 : 정해진 속도 TABLE_DUTY 로 늘 돈다.  PC 수동 : PC 가 정한 속도 (0 = 멈춤)
+  // 평소 : 진열대 버튼이 켜짐이면 TABLE_DUTY 로 돈다.  PC 수동 : PC 가 정한 속도 (0 = 멈춤)
   bool on;
   if (manual) {
     duty = table_cmd;
     on = table_cmd > 0;
   } else {
     duty = TABLE_DUTY;
-    on = true;
+    on = table_on;
   }
   // 손 정지는 자동일 때만 (수동이면 hand_stop 이 늘 false).  측정 중에는 pose_measure 가 멈춘다
   bool want = on && !hand_stop;
@@ -608,7 +610,7 @@ void send_status() {
   d[4] = cm & 0xFF;
   d[5] = (hand_stop ? FLAG_HAND : 0) | (overheat ? FLAG_OVERHEAT : 0) | (turning ? FLAG_RELAY : 0) |
          (cal_new ? FLAG_CAL_NEW : 0) |
-         (manual ? FLAG_MANUAL : 0);
+         (manual ? FLAG_MANUAL : 0) | (table_on ? 0 : FLAG_TABLE_OFF);
   d[6] = 0; // 예약 (예전 단계 값)
   d[7] = arm_angle;
   d[8] = turning ? duty : 0;
@@ -826,6 +828,11 @@ void handle_switches() {
     send_event(EVT_SW3);
     calibrate(0);
   }
+  if ((pressed & 0x08) && !manual) { // 진열대 버튼 : 켬 <-> 끔 (PC 수동 모드에서는 무시)
+    table_on = !table_on;
+    send_event(table_on ? EVT_TABLE_ON : EVT_TABLE_OFF);
+    play(SOUND_STEP, 120);
+  }
 }
 
 void setup() {
@@ -840,7 +847,7 @@ void setup() {
   pinMode(LED_PIN, OUTPUT);
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     pinMode(SW_PIN[i], INPUT_PULLUP);
   }
 

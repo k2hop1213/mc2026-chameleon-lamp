@@ -44,6 +44,7 @@ const byte FLAG_OVERHEAT = 0x02; // 과열 (밝기 절반)
 const byte FLAG_RELAY = 0x04;    // 릴레이 ON (진열대 회전 중)
 const byte FLAG_CAL_NEW = 0x08;  // 방금 잰 보정 값을 쓰는 중 (코드에 옮겨 적어야 함)
 const byte FLAG_MANUAL = 0x10;   // PC 수동 모드 (모터 3개 모두 PC 명령으로만)
+const byte FLAG_TABLE_OFF = 0x20; // 진열대 버튼 (D3) 으로 꺼 둠
 
 // 오류 번호
 const byte ERR_LEN = 1;       // LEN 이 너무 큼
@@ -67,3 +68,5 @@ const byte EVT_CAL_FAIL = 7;   // 보정 실패 (흰색이 검정과 거의 같�
 const byte EVT_HAND_STOP = 8;  // 손 -> 진열대 정지, 손을 대고 있는 동안 팔이 움직임
 const byte EVT_HAND_CLEAR = 9; // 정지 풀림
 const byte EVT_OVERHEAT = 10;  // 과열
+const byte EVT_TABLE_ON = 11;  // 진열대 버튼 -> 켬
+const byte EVT_TABLE_OFF = 12; // 진열대 버튼 -> 끔

@@ -14,7 +14,7 @@
     RSP: { STATUS: 0x40, RESULT: 0x41, EVENT: 0x42, CAL: 0x43, ERROR: 0xFF },
     STATUS_LEN: 15, RESULT_LEN: 10, CAL_LEN: 7,
 
-    FLAG: { HAND: 0x01, OVERHEAT: 0x02, RELAY: 0x04, CAL_NEW: 0x08, MANUAL: 0x10 },
+    FLAG: { HAND: 0x01, OVERHEAT: 0x02, RELAY: 0x04, CAL_NEW: 0x08, MANUAL: 0x10, TABLE_OFF: 0x20 },
 
     // 모터 수동 조작 범위 — src/lamp/main.cpp "2. 설정값" 과 같게 (바꾸면 여기도)
     LIMIT: { ARM_MIN: 0, ARM_MAX: 65, CDS_MIN: 20, CDS_MAX: 160, TABLE_MIN: 90 },
@@ -28,6 +28,7 @@
       1: 'SW1 눌림', 2: 'SW2 눌림', 3: 'SW3 눌림', 4: '팔 65도로 내림',
       5: '팔 끝까지 올림', 6: '보정 성공', 7: '보정 실패 (흰색이 검정과 거의 같음)',
       8: '손 감지 → 진열대 정지, 손을 대고 있는 동안 팔이 움직임', 9: '손 뗌 → 팔 멈춤, 진열대 다시 회전', 10: '과열 → 밝기 절반',
+      11: '진열대 버튼 → 켬', 12: '진열대 버튼 → 끔',
     },
   };
 
