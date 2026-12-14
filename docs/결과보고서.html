@@ -66,9 +66,9 @@
 <h2>1.2 주요 기능</h2>
 <table>
   <tr><th style="width:22%">기능</th><th>내용</th></tr>
-  <tr><td><b>색 측정 (SW1)</b></td><td>진열대 정지 → 팔을 65°로 내려 빛 차단 → 조도센서를 링 아래로 내림 → 끔 / R / G / B 4번 측정 → 팔 0°, 조도센서 원위치. 약 3초. 무드등이 그 색으로 켜지고 PC 로 RESULT 전송</td></tr>
+  <tr><td><b>색 측정 (SW1)</b></td><td>진열대 정지 → 팔을 65°로 내려 빛 차단 → 조도센서를 링 아래로 내림 → 끔 / R / G / B 4번 측정 → 팔 0°, 조도센서 원위치. 팔 · 조도센서는 차광 슬리브가 빠지지 않게 1도씩 천천히. 약 5초. 무드등이 그 색으로 켜지고 PC 로 RESULT 전송</td></tr>
   <tr><td><b>2점 보정 (SW3, SW2)</b></td><td>빈 받침대 = 0 (검정), 흰 종이 = 1 (흰색) 로 맞춰 센서 · 링의 색별 감도 차이를 없앰. 잰 값은 PC 로 보내 코드 상수로 옮겨 적음</td></tr>
-  <tr><td><b>색 보정</b></td><td>세 색이 골고루 섞이면 흰빛이 되어 색이 흐려지므로, 가장 작은 값의 70% 를 세 채널에서 똑같이 빼서 색상은 유지하고 채도를 올림. 세 값이 거의 같으면(흰색 · 회색) W LED 로 켬</td></tr>
+  <tr><td><b>색 보정</b></td><td>0 ~ 1 값을 제곱 (감마 2) 해 가운데 색을 낮춘 뒤, 가장 작은 색에서 (그 값 x 0.7) 을 빼 가장 큰 색에 더함. 세 색이 골고루 섞여 흰빛으로 흐려지는 것을 막음 (7색 × 10번 모두 맞음, 7.3). 세 값이 거의 같으면(흰색 · 회색) W LED 로 켬</td></tr>
   <tr><td><b>밝기 (가변저항)</b></td><td>측정한 색으로 켠 링의 밝기 0 ~ 255. 40℃ 넘으면 절반 (DHT22)</td></tr>
   <tr><td><b>팔 조절 (초음파)</b></td><td>손을 10cm 안에 대고 있는 동안 팔이 0.1초마다 2°씩 움직이고, 떼면 그 각도에서 멈춤. 다음에는 반대 방향</td></tr>
   <tr><td><b>회전 진열대</b></td><td>릴레이(모터 전원) + TB6612(PWM 속도) + DC 기어드모터. <b>D3 버튼(외부 인터럽트)</b>으로 켬 / 끔, 손이 가까우면 브레이크로 정지</td></tr>
@@ -173,8 +173,8 @@
 <table>
   <tr><th>CMD</th><th>이름</th><th>LEN</th><th>DATA</th><th>정상 응답</th></tr>
   <tr><td>0x10</td><td>PING</td><td>0</td><td></td><td>ACK 0x90</td></tr>
-  <tr><td>0x13</td><td>MEASURE</td><td>0</td><td></td><td>ACK 0x93, 약 3초 뒤 RESULT (물체 없으면 ERROR 8). SW1 과 같음</td></tr>
-  <tr><td>0x14</td><td>CALIBRATE</td><td>1</td><td>0 = 검정 (SW3), 1 = 흰색 (SW2)</td><td>ACK 0x94, 약 3초 뒤 CAL + EVENT 6 / 7</td></tr>
+  <tr><td>0x13</td><td>MEASURE</td><td>0</td><td></td><td>ACK 0x93, 약 5초 뒤 RESULT (물체 없으면 ERROR 8). SW1 과 같음</td></tr>
+  <tr><td>0x14</td><td>CALIBRATE</td><td>1</td><td>0 = 검정 (SW3), 1 = 흰색 (SW2)</td><td>ACK 0x94, 약 5초 뒤 CAL + EVENT 6 / 7</td></tr>
   <tr><td>0x15</td><td>SET_COLOR</td><td>4</td><td>R, G, B, W (0 ~ 255)</td><td>ACK 0x95</td></tr>
   <tr><td>0x16</td><td>SET_BRIGHT</td><td>1</td><td>밝기 10 ~ 255</td><td>ACK 0x96 (가변저항을 돌리면 가변저항 값)</td></tr>
   <tr><td>0x17</td><td>SET_ARM</td><td>1</td><td>팔 각도 0 ~ 65</td><td>ACK 0x97, 수동 모드</td></tr>
@@ -272,7 +272,7 @@
 <h2>5.2 구역과 함수 (<code>src/lamp/main.cpp</code>)</h2>
 <table>
   <tr><th style="width:5%">구역</th><th style="width:24%">내용</th><th>함수</th><th style="width:10%">차시</th></tr>
-  <tr><td>1 ~ 3</td><td>핀, 설정값, 보정 기준값</td><td><code>BLACK_REF</code>, <code>WHITE_REF</code>, <code>SAT_CUT</code>, <code>ARM_*</code>, <code>CDS_*</code></td><td></td></tr>
+  <tr><td>1 ~ 3</td><td>핀, 설정값, 보정 기준값</td><td><code>BLACK_REF</code>, <code>WHITE_REF</code>, <code>COLOR_GAMMA</code>, <code>SAT_CUT</code>, <code>ARM_*</code>, <code>CDS_*</code></td><td></td></tr>
   <tr><td>4</td><td>UART 보내기</td><td><code>send_packet</code>, <code>send_ack</code>, <code>send_error</code>, <code>send_event</code></td><td>4 · 5</td></tr>
   <tr><td>5</td><td>스위치 · 인터럽트</td><td><code>read_switches</code> (20ms 채터링 제거), <code>ISR(INT1_vect)</code>, <code>table_button</code></td><td>2 · 12</td></tr>
   <tr><td>6</td><td>서보 2개</td><td><code>servo_move</code>, <code>arm_move</code>, <code>servo_busy</code>, <code>wait_servo_gap</code>, <code>servo_rest</code>, <code>servo_wait</code></td><td>10</td></tr>
@@ -299,7 +299,7 @@
  ├ lamp_update()                 색 · 밝기가 바뀌었을 때만 링 다시 켜기 (서보 펄스 사이에)
  ├ led_update()                  채도만큼 밝게 / 경보 깜빡임
  └ send_status()     1초마다     PC 로 STATUS</pre>
-<p><code>delay()</code> 는 측정(색을 바꾸고 기다리기, 약 3초)과 진열대를 켜고 끌 때만 쓰고, 나머지는 <code>millis()</code> 로 간격을 잰다.</p>
+<p><code>delay()</code> 는 측정(팔 · 조도센서를 천천히 움직이고 색을 바꾸며 기다리기, 약 5초)과 진열대를 켜고 끌 때만 쓰고, 나머지는 <code>millis()</code> 로 간격을 잰다.</p>
 
 <h2>5.4 ISR 과 loop() 의 관계</h2>
 <pre> D3 버튼을 누름 (하강 엣지) → 하드웨어가 INTF1 플래그를 켬
@@ -383,7 +383,7 @@
 <h2>6.4 조작 순서</h2>
 <ol>
   <li><b>처음 한 번 보정</b> : 받침대를 비우고 <b>SW3</b> → 흰 종이를 올리고 <b>SW2</b> → PC "보정 값" 칸의 줄을 <code>src/lamp/main.cpp</code> 의 <code>BLACK_REF</code>, <code>WHITE_REF</code> 에 붙여 넣고 다시 업로드.</li>
-  <li><b>측정</b> : 물건을 받침대 가운데에 올리고 <b>SW1</b>. 팔이 내려와 빛을 막고 약 3초 동안 재면 무드등이 그 색으로 켜진다.</li>
+  <li><b>측정</b> : 물건을 받침대 가운데에 올리고 <b>SW1</b>. 팔이 내려와 빛을 막고 약 5초 동안 재면 무드등이 그 색으로 켜진다.</li>
   <li><b>밝기</b> : 가변저항을 돌린다. <b>팔 높이</b> : 초음파 앞에 손을 대고 있다가 원하는 각도에서 뗀다.</li>
   <li><b>진열대</b> : D3 버튼으로 켬 / 끔. 손이 가까우면 저절로 멈춘다.</li>
   <li>PC 에서 색 · 밝기 · 모터를 직접 보내 볼 수 있다. "자동으로" 를 누르면 원래대로.</li>
@@ -397,7 +397,7 @@
   <tr><td>제어판 "보드 연결" 이 안 됨</td><td>Chrome / Edge 가 아니거나 file:// 제한 → <code>python -m http.server</code> 로 열기</td></tr>
   <tr><td>시리얼 모니터에 특수문자만 나옴</td><td>본체는 바이너리 패킷을 보낸다 → <code>monitor_filters = lamp</code> (기본 설정) 로 풀어서 보기</td></tr>
   <tr><td>ERROR 8 (물체 없음)</td><td>받침대가 비었거나 너무 어두운 물체. 보정을 다시 하고 차광통을 씌운다</td></tr>
-  <tr><td>색이 한쪽으로 치우침</td><td>보정값이 맞지 않음 → SW3, SW2 로 다시 보정. 색이 너무 진하거나 연하면 <code>SAT_CUT</code> (0.7) 조절</td></tr>
+  <tr><td>색이 한쪽으로 치우침</td><td>보정값이 맞지 않음 → SW3, SW2 로 다시 보정. 가운데 색이 남으면 <code>COLOR_GAMMA</code> (2.0), 흰빛이 섞이면 <code>SAT_CUT</code> (0.7) 조절</td></tr>
   <tr><td>켜자마자 팔이 0° 로 올라감, 진열대가 안 돎</td><td>초음파 앞 10cm 안에 무언가 있음 (손 정지 상태). 센서 앞을 비운다</td></tr>
   <tr><td>진열대가 안 돎</td><td>상태판의 "진열대 꺼 둠" (D3 버튼으로 켜기), "PC 수동" ("자동으로" 누르기), 어댑터 · 릴레이 점퍼 H 확인</td></tr>
   <tr><td>서보가 떨리거나 튐</td><td>서보 V+ 가 어댑터에 연결됐는지, GND 공통인지 확인. 펌웨어는 서보 펄스 사이에만 링 · DHT22 를 처리한다</td></tr>
@@ -413,21 +413,32 @@
   <li>STATUS 1초 주기 수신, 온습도 · 초음파 거리 · 팔 / 조도센서 각도 · 진열대 속도 · 밝기 값이 실제 상태와 일치</li>
   <li>가변저항 → 무드등 밝기 0 ~ 255, 진열대 기본 속도 150</li>
   <li>서보가 가변저항을 돌릴 때 튀던 문제를 Timer1 프레임에 맞춘 전송(<code>wait_servo_gap</code>)으로 해결</li>
-  <li>측정 · 보정 시 팔 → 조도센서 순서로 따로 움직임</li>
+  <li>측정 · 보정 시 팔 → 조도센서 순서로 따로, 1도씩 천천히 움직임 (한 번에 움직이면 차광 슬리브가 빠졌음)</li>
+  <li>D3 버튼 (INT1) 5번 눌러 EVENT 12 / 11 이 번갈아 옴, 두 번 눌림 없음</li>
+  <li>빨주노초파남보 색종이 7색 × 10번 측정 (7.3)</li>
 </ul>
-<h2>7.3 측정 기록</h2>
+<h2>7.3 측정 기록 (2026-12-14)</h2>
+<p>차광 슬리브 + 원뿔 차광통, 무광 색종이, 진열대 꺼 둠. 색마다 MEASURE 10번 연속 (10번 사이 원시값 차이 ±8 이내). 아래 보정 값은 최종 측정 때 값이고, 1차는 666/577/505 · 900/874/852 로 쟀다.</p>
 <table>
   <tr><th></th><th>R</th><th>G</th><th>B</th></tr>
-  <tr><td>검정 (빈 받침대, SW3)</td><td class="fill">　</td><td class="fill">　</td><td class="fill">　</td></tr>
-  <tr><td>흰색 (흰 종이, SW2)</td><td class="fill">　</td><td class="fill">　</td><td class="fill">　</td></tr>
+  <tr><td>검정 (빈 받침대, SW3)</td><td>669</td><td>582</td><td>510</td></tr>
+  <tr><td>흰색 (흰 종이, SW2)</td><td>901</td><td>877</td><td>856</td></tr>
 </table>
 <table>
-  <tr><th>색종이</th><th>맞음 / 10</th><th>틀린 경우 무엇으로</th></tr>
-  <tr><td>빨강</td><td></td><td></td></tr>
-  <tr><td>초록</td><td></td><td></td></tr>
-  <tr><td>파랑</td><td></td><td></td></tr>
-  <tr><td>노랑</td><td></td><td></td></tr>
+  <tr><th>색종이</th><th>원시값 평균 R / G / B</th><th>1차 (감마 없음) 무드등</th><th>눈으로</th><th>최종 (감마 2) 무드등</th><th>눈으로</th><th>맞음 / 10</th></tr>
+  <tr><td>빨강</td><td>915 / 684 / 701</td><td>255 / 27 / 144</td><td>분홍</td><td>255 / 9 / 77</td><td><b>빨강</b></td><td>10</td></tr>
+  <tr><td>주황</td><td>914 / 768 / 725</td><td>255 / 164 / 48</td><td>노랑</td><td>255 / 101 / 29</td><td><b>주황</b></td><td>10</td></tr>
+  <tr><td>노랑</td><td>906 / 873 / 775</td><td>255 / 254 / 59</td><td>노랑</td><td>255 / 248 / 44</td><td><b>노랑</b></td><td>10</td></tr>
+  <tr><td>초록</td><td>787 / 829 / 712</td><td>39 / 255 / 152</td><td>청록</td><td>19 / 225 / 86</td><td><b>초록</b></td><td>10</td></tr>
+  <tr><td>파랑</td><td>703 / 755 / 785</td><td>11 / 151 / 232</td><td>하늘색</td><td>1 / 87 / 165</td><td><b>파랑</b></td><td>10</td></tr>
+  <tr><td>남색</td><td>709 / 643 / 715</td><td>14 / 56 / 187</td><td>남색</td><td>2 / 10 / 94</td><td><b>남색</b></td><td>10</td></tr>
+  <tr><td>보라</td><td>798 / 674 / 728</td><td>141 / 25 / 222</td><td>보라</td><td>78 / 7 / 118</td><td><b>보라</b></td><td>10</td></tr>
 </table>
+<ul>
+  <li>처음 방식 (가장 작은 값의 70% 를 세 색에서 똑같이 빼기) : 빨강이 분홍 · 보라 쪽으로 나옴</li>
+  <li>1차 (가장 작은 색에서 뺀 만큼 가장 큰 색에 더하기) : 가운데 색이 남아 빨강 → 분홍, 주황 → 노랑, 초록 → 청록, 파랑 → 하늘색</li>
+  <li>최종 (감마 2 를 먼저) : 가운데 색이 낮아져 <b>7색 모두 맞음 (70 / 70)</b>. 남색 · 보라는 더 어둡게 켜짐 (밝기는 가변저항)</li>
+</ul>
 
 <!-- ============================== 8 ============================== -->
 <h2>참고 자료</h2>
