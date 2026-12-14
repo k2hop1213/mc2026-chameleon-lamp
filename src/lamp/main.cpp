@@ -83,10 +83,15 @@ const int ARM_MAX = 65;     //         = 측정 각도.  이보다 크면 너무
 const int ARM_MEASURE = 65; // 서보2 : 측정 각도 (내려와서 빛을 막음).  켤 때도 이 각도
 const int ARM_UP = 0;       // 서보2 : 끝까지 올라간 자세 (측정이 끝날 때, 손으로 올릴 때)
 const int ARM_SETTLE_MS = 500; // 팔이 내려온 뒤 흔들림이 멎을 때까지 더 기다림
-const int ARM_SWEEP_MS = 12;   // 측정 자세로 들어가고 나올 때 팔이 1도 움직이는 시간 (65도 약 0.8초)
+const float ARM_UP_DPS = 80;    // 측정이 끝나고 팔을 올릴 때 속도 (도/초, 65도 약 1초)
+const float ARM_DOWN_DPS = 30;  // 측정하러 내릴 때 속도 (머리 무게에 밀려 떨리지 않게 천천히, 65도 약 2.5초)
 const int CDS_SWEEP_MS = 5;    // 같은 때 조도센서가 1도 움직이는 시간 (140도 약 0.7초)
                                // 한 번에 확 움직이면 그 충격에 차광 슬리브가 빠진다
-const int ARM_STEP = 2;        // 손을 대고 있는 동안 0.1초마다 움직이는 각도 (0 -> 65 약 3초)
+const float ARM_HAND_DPS = 20;  // 손을 대고 있는 동안 팔 속도 (도/초, 0 -> 65 약 3초)
+const int ARM_FRAME_MS = 20;    // 팔 위치를 바꾸는 간격 = 서보 펄스 주기 (서보는 20ms 마다 한 번 신호를 받는다)
+const float ARM_EASE_DEG = 10;  // 측정 자세로 들어가고 나올 때 출발 · 도착 10도는 속도를 30% 까지 줄인다
+// 팔은 1도씩 툭툭 움직이면 (움직였다 멈췄다) 떨려서, 20ms 마다 펄스 폭 (us) 으로 조금씩 움직인다
+const int SERVO_MIN_US = 500, SERVO_MAX_US = 2400; // 0도, 180도 펄스 폭 (10차시)
 
 const int TABLE_DUTY = 150;   // 진열대 속도 (TABLE_MIN ~ 255)
 const int TABLE_MIN = 90;     // 이보다 낮으면 모터가 출발 못 함 -> PC 속도 명령은 0 (멈춤) 또는 90 ~ 255 만
@@ -210,11 +215,22 @@ void servo_move(Servo &s, int pin, int angle) {
 }
 
 // 팔 : 켤 때는 측정 각도로 내려와 있다.  ARM_MIN ~ ARM_MAX 밖은 잘라낸다
+// arm_pos 는 소수까지 (실제 위치), arm_angle 은 반올림한 정수 (STATUS · 판단용)
+float arm_pos = ARM_MEASURE;
 int arm_angle = ARM_MEASURE;
 
+void arm_set(float deg) {
+  arm_pos = constrain(deg, ARM_MIN, ARM_MAX);
+  arm_angle = (int)(arm_pos + 0.5);
+  if (!servo_arm.attached()) {
+    servo_arm.attach(SERVO_ARM_PIN, SERVO_MIN_US, SERVO_MAX_US);
+  }
+  servo_arm.writeMicroseconds(SERVO_MIN_US + (int)(arm_pos * (SERVO_MAX_US - SERVO_MIN_US) / 180.0 + 0.5));
+  servo_moved = millis();
+}
+
 void arm_move(int angle) {
-  arm_angle = constrain(angle, ARM_MIN, ARM_MAX);
-  servo_move(servo_arm, SERVO_ARM_PIN, arm_angle);
+  arm_set(angle);
 }
 
 // PC 수동 모드 : 켜지면 모터 3개 모두 PC 명령으로만 움직인다.
@@ -223,13 +239,19 @@ bool manual = false;
 byte table_cmd = 0; // 수동 진열대 속도 (0 = 멈춤)
 int cds_angle = CDS_UP;
 
-// 측정 자세로 들어가고 나올 때만 1도씩 천천히 (머리 · 슬리브가 흔들리지 않게)
+// 측정 자세로 들어가고 나올 때 : 20ms 마다 조금씩 (머리 · 슬리브가 흔들리지 않게)
+// 출발 · 도착 ARM_EASE_DEG 도는 속도를 30% 까지 줄여 천천히 출발해서 천천히 멈춘다
 void arm_sweep(int target) {
   target = constrain(target, ARM_MIN, ARM_MAX);
-  while (arm_angle != target) {
-    arm_move(arm_angle + (target > arm_angle ? 1 : -1));
-    delay(ARM_SWEEP_MS);
+  float start = arm_pos;
+  while (abs(target - arm_pos) > 0.01) {
+    float edge = min(abs(arm_pos - start), abs(target - arm_pos)); // 가까운 끝까지 남은 각도
+    float speed = (target > start ? ARM_DOWN_DPS : ARM_UP_DPS) * (edge < ARM_EASE_DEG ? 0.3 + 0.7 * edge / ARM_EASE_DEG : 1.0);
+    float step = min(speed * ARM_FRAME_MS / 1000.0, abs(target - arm_pos));
+    arm_set(arm_pos + (target > arm_pos ? step : -step));
+    delay(ARM_FRAME_MS);
   }
+  arm_set(target);
 }
 
 void manual_off() {
@@ -481,7 +503,7 @@ void sonar_update() {
     return;
   }
 
-  // 손이 10cm 안에 있는 동안 : 진열대 정지 + 0.1초마다 팔 ARM_STEP 도씩 움직임
+  // 손이 10cm 안에 있는 동안 : 진열대 정지 + 팔이 움직임 (arm_hand_update 가 20ms 마다 조금씩)
   // 손을 떼면 (15cm 밖) 그 각도에서 멈추고, 다음에 손을 대면 반대로 움직인다
   if (distance < HAND_STOP_CM) {
     if (!hand_stop) { // 손이 들어온 순간
@@ -494,19 +516,30 @@ void sonar_update() {
         arm_dir = -1;
       }
     }
-    int next = constrain(arm_angle + arm_dir * ARM_STEP, ARM_MIN, ARM_MAX);
-    if (next != arm_angle) {
-      arm_move(next);
-      if (next == ARM_MIN) {
-        send_event(EVT_ARM_UP); // 끝까지 올라감
-      } else if (next == ARM_MAX) {
-        send_event(EVT_ARM_DOWN); // 65도까지 내려옴
-      }
-    }
   } else if (hand_stop && distance >= HAND_CLEAR_CM) { // 손을 뗀 순간
     hand_stop = false;
     arm_dir = -arm_dir; // 다음에는 반대 방향
     send_event(EVT_HAND_CLEAR);
+  }
+}
+
+// 손을 대고 있는 동안 팔을 20ms 마다 조금씩 (초당 ARM_HAND_DPS 도, 한 번에 약 0.4도)
+// 초음파 (100ms) 와 따로 돌려, 서보 펄스마다 위치가 조금씩 바뀌게 한다
+unsigned long last_arm_step = 0;
+
+void arm_hand_update() {
+  if (manual || !hand_stop || millis() - last_arm_step < ARM_FRAME_MS) {
+    return;
+  }
+  last_arm_step = millis();
+  float next = constrain(arm_pos + arm_dir * ARM_HAND_DPS * ARM_FRAME_MS / 1000.0, ARM_MIN, ARM_MAX);
+  if (next != arm_pos) {
+    arm_set(next);
+    if (next == ARM_MIN) {
+      send_event(EVT_ARM_UP); // 끝까지 올라감
+    } else if (next == ARM_MAX) {
+      send_event(EVT_ARM_DOWN); // 65도까지 내려옴
+    }
   }
 }
 
@@ -848,7 +881,7 @@ void run_command() {
     }
     break;
 
-  case CMD_MEASURE: // 응답을 먼저 보내고 측정 (팔이 65도가 아니면 내림 -> 재기 -> 팔 올림, 약 5초)
+  case CMD_MEASURE: // 응답을 먼저 보내고 측정 (팔이 65도가 아니면 내림 -> 재기 -> 팔 올림, 약 7초)
     if (check(0)) {
       send_ack(command);
       copy_color();
@@ -1018,6 +1051,7 @@ void loop() {
   }
   handle_switches();
   sonar_update();
+  arm_hand_update();
   dht_update();
 
   // 2. 출력

@@ -348,14 +348,14 @@ setInterval(() => {
   if (!writer) return;
   const age = (Date.now() - lastRx) / 1000;
   $('sAge').textContent = lastRx ? age.toFixed(1) + ' 초 전' : '-';
-  // 측정 · 보정은 약 5초 동안 상태를 못 보내므로 여유 있게 10초를 기준으로
+  // 측정 · 보정은 약 7초 동안 상태를 못 보내므로 여유 있게 10초를 기준으로
   $('conn').textContent = lastRx && age > 10 ? '연결됨 (응답 없음!)' : '연결됨';
 }, 500);
 
 // ── 버튼 ─────────────────────────────────────────
 $('btnConnect').onclick = connect;
 $('btnDisconnect').onclick = disconnect;
-$('btnMeasure').onclick = () => sendCmd(C.MEASURE, [], '측정 (약 5초)');
+$('btnMeasure').onclick = () => sendCmd(C.MEASURE, [], '측정 (약 7초)');
 $('btnWhite').onclick = () => sendCmd(C.CALIBRATE, [1], '흰 기준 (흰 종이)');
 $('btnBlack').onclick = () => sendCmd(C.CALIBRATE, [0], '빈 받침대 (검정)');
 $('btnPing').onclick = () => sendCmd(C.PING, [], 'PING');
