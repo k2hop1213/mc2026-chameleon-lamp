@@ -119,7 +119,7 @@ USB 5V ──→ UNO 5V 핀 ──→ 조도센서 · 가변저항 · 초음파 
 | 6 | 서보 2개 | `servo_move`, `arm_move`, `servo_busy`, `servo_rest` | 10 |
 | 7 | 부저 | `play` | 6 |
 | 8 | 무드등 + LED | `set_lamp`, `lamp_update`, `led_update` | 7 |
-| 9 | 색 재기 | `measure`, `to_color` | 5 · 7 |
+| 9 | 색 재기 · 색 보정 (가장 작은 값을 빼 진하게, 흰색 · 회색은 W LED) | `measure`, `to_color` | 5 · 7 |
 | 10 | 초음파 : 손을 대고 있는 동안 팔 움직임 · 안전 정지 | `read_distance`, `sonar_update` | 9 |
 | 11 | 진열대 | `turntable_on`, `turntable_off`, `turntable_update` | 11 · 12 |
 | 12 | 측정 순서 : (팔이 65도가 아니면 내림) → 재기 → 팔 끝까지 올림 | `pose_measure`, `pose_end`, `copy_color`, `calibrate` | |

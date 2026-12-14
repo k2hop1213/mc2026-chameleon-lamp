@@ -18,7 +18,9 @@
     물체 몫 = 주변광 뺀 값 - 빈 상태(새는 빛)
     흰 기준이 있으면 각 색을 흰 종이 값으로 나눠 0 ~ 1 로 맞춘다
       (조도센서는 초록빛에 더 민감해서 그대로 쓰면 초록 쪽으로 치우친다)
-    그 값 그대로 R G B 를 켠다 (흰 종이 = 255, 늘리지 않는다.  전체 밝기는 가변저항)
+    색 보정 : 가장 작은 값의 SAT_CUT 만큼을 세 색에서 뺀다 (섞인 흰빛을 줄여 색을 진하게)
+             세 값이 거의 같으면 (흰색 · 회색) W LED 로 켠다
+    255 로 늘리지 않는다 (전체 밝기는 가변저항)
 
   링 빛이 조도센서로 조금 새는 건 괜찮다. 센서 위치가 그대로면 새는 양이 매번 같으므로
   물체 없이 잰 값(빈 상태)을 빼면 물체가 돌려보낸 빛만 남는다.
@@ -58,6 +60,8 @@ int read_cds() {
 const int SHOW_LEVEL = 255;     // 검출한 색은 최대 255 로 계산하고, 실제 밝기는 가변저항으로 줄인다
 const long EMPTY_SUM = 20;      // 물체 몫 합계가 이보다 작으면 물체 없음 (흰 기준 없을 때)
 const float EMPTY_TOTAL = 0.15; // 0 ~ 1 로 맞춘 값 합계가 이보다 작으면 물체 없음 (흰 기준 있을 때)
+const float SAT_CUT = 0.7;      // 색 보정 : 가장 작은 값의 이만큼을 세 색에서 똑같이 뺀다 (0 = 안 뺌)
+const float GRAY_DIFF = 0.12;   // 가장 큰 값 - 가장 작은 값이 이보다 작으면 흰색 · 회색 -> W LED
 
 void ring_fill(byte r, byte g, byte b, byte w = 0) {
   for (int i = 0; i < 16; i++) {
@@ -115,19 +119,28 @@ void show_detected(const long obj[3]) {
     }
   }
 
-  // 측정값 그대로 (흰 종이 = SHOW_LEVEL).  전체 밝기는 가변저항으로
-  byte rgb[3];
-  for (byte c = 0; c < 3; c++) {
-    rgb[c] = (byte)(SHOW_LEVEL * n[c]);
+  // 색 보정 (무드등 코드와 같다).  흰 종이 = SHOW_LEVEL, 전체 밝기는 가변저항으로
+  byte rgb[3] = {0, 0, 0};
+  byte w = 0;
+  float lo = min(n[0], min(n[1], n[2]));
+  float hi = max(n[0], max(n[1], n[2]));
+  if (hi - lo < GRAY_DIFF) { // 흰색 · 회색 : W 만
+    w = (byte)(SHOW_LEVEL * (n[0] + n[1] + n[2]) / 3);
+  } else {
+    for (byte c = 0; c < 3; c++) {
+      rgb[c] = (byte)(SHOW_LEVEL * (n[c] - SAT_CUT * lo));
+    }
   }
-  show_color(rgb[0], rgb[1], rgb[2], 0);
+  show_color(rgb[0], rgb[1], rgb[2], w);
 
   Serial.print(F("  -> 링 R "));
   Serial.print(rgb[0]);
   Serial.print(F(" G "));
   Serial.print(rgb[1]);
   Serial.print(F(" B "));
-  Serial.println(rgb[2]);
+  Serial.print(rgb[2]);
+  Serial.print(F(" W "));
+  Serial.println(w);
   if (!has_white) {
     Serial.println(F("     (흰 종이로 SW2 짧게 -> 흰 기준을 저장하면 더 정확하다)"));
   }

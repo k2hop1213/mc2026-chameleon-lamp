@@ -70,6 +70,8 @@ Servo servo_arm; // 서보2
 const int MEASURE_LEVEL = 200;  // 측정할 때 링 밝기
 const int SETTLE_MS = 300;      // 색을 바꾸고 읽기까지 (테스트 코드 SW2 로 정한다)
 const float EMPTY_TOTAL = 0.15; // 세 값 합이 이보다 작으면 물체 없음
+const float SAT_CUT = 0.7;      // 색 보정 : 가장 작은 값의 이만큼을 세 색에서 똑같이 뺀다 (0 = 안 뺌, 1 = 다 뺌)
+const float GRAY_DIFF = 0.12;   // 가장 큰 값 - 가장 작은 값이 이보다 작으면 흰색 · 회색 -> W LED 로
 
 const int CDS_UP = 160;     // 서보1 : 조도센서가 링 면 높이 (평소)
 const int CDS_DOWN = 20;    // 서보1 : 링 면 8mm 아래 (측정할 때)
@@ -323,7 +325,10 @@ void measure(int out[3]) {
 
 // 잰 값 -> 무드등 색.  물체가 없으면 false  (테스트 코드와 같은 방법)
 //   1. 검정 = 0, 흰색 = 1 로 맞춘다
-//   2. 그 값 그대로 켠다 (흰 종이 = 255, 늘리지 않는다.  전체 밝기는 bright 로)
+//   2. 색 보정 : 세 색이 골고루 섞일수록 흰빛이 되어 색이 흐려진다
+//      -> 가장 작은 값의 SAT_CUT 만큼을 세 색에서 똑같이 뺀다 (비율이 그대로라 색상은 유지, 더 진해진다)
+//      세 값이 거의 같으면 (흰색 · 회색) 빼면 꺼져 버리므로 W LED 로 켠다
+//   3. 255 로 늘리지 않는다.  전체 밝기는 bright (가변저항) 로
 bool to_color(const int raw[3], byte rgbw[4]) {
   float n[3];
   for (byte c = 0; c < 3; c++) {
@@ -334,8 +339,15 @@ bool to_color(const int raw[3], byte rgbw[4]) {
   if (n[0] + n[1] + n[2] < EMPTY_TOTAL) {
     return false;
   }
+  float lo = min(n[0], min(n[1], n[2]));
+  float hi = max(n[0], max(n[1], n[2]));
+  if (hi - lo < GRAY_DIFF) { // 흰색 · 회색 : W 만
+    rgbw[0] = rgbw[1] = rgbw[2] = 0;
+    rgbw[3] = (n[0] + n[1] + n[2]) / 3 * 255;
+    return true;
+  }
   for (byte c = 0; c < 3; c++) {
-    rgbw[c] = n[c] * 255;
+    rgbw[c] = (n[c] - SAT_CUT * lo) * 255;
   }
   rgbw[3] = 0;
   return true;
