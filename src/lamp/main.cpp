@@ -71,7 +71,8 @@ Servo servo_arm; // 서보2
 const int MEASURE_LEVEL = 200;  // 측정할 때 링 밝기
 const int SETTLE_MS = 300;      // 색을 바꾸고 읽기까지 (테스트 코드 SW2 로 정한다)
 const float EMPTY_TOTAL = 0.15; // 세 값 합이 이보다 작으면 물체 없음
-const float SAT_CUT = 0.7;      // 색 보정 : 가장 작은 값의 이만큼을 세 색에서 똑같이 뺀다 (0 = 안 뺌, 1 = 다 뺌)
+const float SAT_CUT = 0.7;      // 색 보정 : 가장 작은 색에서 (그 값 x SAT_CUT) 을 빼고, 뺀 만큼 가장 큰 색에 더한다 (0 = 안 함)
+const float COLOR_GAMMA = 2.0;  // 색 보정 전에 0 ~ 1 값을 이 제곱으로 (작은 값일수록 더 줄어 가운데 색이 낮아진다)
 const float GRAY_DIFF = 0.12;   // 가장 큰 값 - 가장 작은 값이 이보다 작으면 흰색 · 회색 -> W LED 로
 
 const int CDS_UP = 160;     // 서보1 : 조도센서가 링 면 높이 (평소)
@@ -85,6 +86,7 @@ const int ARM_SETTLE_MS = 500; // 팔이 내려온 뒤 흔들림이 멎을 때�
 const int ARM_SWEEP_MS = 12;   // 측정 자세로 들어가고 나올 때 팔이 1도 움직이는 시간 (65도 약 0.8초)
 const int CDS_SWEEP_MS = 5;    // 같은 때 조도센서가 1도 움직이는 시간 (140도 약 0.7초)
                                // 한 번에 확 움직이면 그 충격에 차광 슬리브가 빠진다
+                               // 한 번에 확 움직이면 그 충격에 차광 슬리브가 빠진다
 const int ARM_STEP = 2;        // 손을 대고 있는 동안 0.1초마다 움직이는 각도 (0 -> 65 약 3초)
 
 const int TABLE_DUTY = 150;   // 진열대 속도 (90 ~ 255, 90 보다 낮으면 출발 못 함)
@@ -96,8 +98,8 @@ const float OVERHEAT_C = 40.0; // 이보다 뜨거우면 밝기 절반
 //  3. 보정 기준값  (PC 의 "보정 값" 칸을 보고 옮겨 적는다)
 // =============================================================
 // 검정 = 원뿔 통을 씌운 빈 받침대, 흰색 = 흰 종이.  R, G, B 순서
-const int BLACK_REF[3] = {548, 445, 369};   // 2026-12-14 측정 (차광 슬리브 + 원뿔 차광통)
-const int WHITE_REF[3] = {852, 806, 771};
+const int BLACK_REF[3] = {669, 582, 510};   // 2026-12-14 측정 (차광 슬리브 + 원뿔 차광통)
+const int WHITE_REF[3] = {901, 877, 856};
 
 int black_ref[3], white_ref[3]; // 실제로 쓰는 값 (SW3 로 다시 재면 바뀐다)
 bool cal_new = false;           // 다시 쟀다 -> 위에 옮겨 적어야 한다
@@ -383,10 +385,11 @@ void measure(int out[3]) {
 
 // 잰 값 -> 무드등 색.  물체가 없으면 false  (테스트 코드와 같은 방법)
 //   1. 검정 = 0, 흰색 = 1 로 맞춘다
-//   2. 색 보정 : 세 색이 골고루 섞일수록 흰빛이 되어 색이 흐려진다
-//      -> 가장 작은 값의 SAT_CUT 만큼을 세 색에서 똑같이 뺀다 (비율이 그대로라 색상은 유지, 더 진해진다)
+//   2. 감마 : 0 ~ 1 값을 COLOR_GAMMA 제곱 (큰 값은 조금, 작은 값은 많이 줄어 가운데 색이 낮아진다)
+//   3. 색 보정 : 세 색이 골고루 섞일수록 흰빛이 되어 색이 흐려진다
+//      -> 가장 작은 색을 (그 값 x SAT_CUT) 만큼 내리고, 내린 만큼 가장 큰 색만 올린다 (가운데 색은 그대로, 1 을 넘지 않게)
 //      세 값이 거의 같으면 (흰색 · 회색) 빼면 꺼져 버리므로 W LED 로 켠다
-//   3. 255 로 늘리지 않는다.  전체 밝기는 bright (가변저항) 로
+//   4. 255 로 늘리지 않는다.  전체 밝기는 bright (가변저항) 로
 bool to_color(const int raw[3], byte rgbw[4]) {
   float n[3];
   for (byte c = 0; c < 3; c++) {
@@ -404,8 +407,24 @@ bool to_color(const int raw[3], byte rgbw[4]) {
     rgbw[3] = (n[0] + n[1] + n[2]) / 3 * 255;
     return true;
   }
+  for (byte c = 0; c < 3; c++) { // 감마
+    n[c] = pow(n[c], COLOR_GAMMA);
+  }
+  lo = min(n[0], min(n[1], n[2]));
+  byte i_lo = 0, i_hi = 0; // 가장 작은 색, 가장 큰 색의 번호
+  for (byte c = 1; c < 3; c++) {
+    if (n[c] < n[i_lo]) {
+      i_lo = c;
+    }
+    if (n[c] > n[i_hi]) {
+      i_hi = c;
+    }
+  }
+  float d = SAT_CUT * lo;
+  n[i_lo] -= d;
+  n[i_hi] = min(n[i_hi] + d, 1.0);
   for (byte c = 0; c < 3; c++) {
-    rgbw[c] = (n[c] - SAT_CUT * lo) * 255;
+    rgbw[c] = n[c] * 255;
   }
   rgbw[3] = 0;
   return true;

@@ -18,7 +18,8 @@
     물체 몫 = 주변광 뺀 값 - 빈 상태(새는 빛)
     흰 기준이 있으면 각 색을 흰 종이 값으로 나눠 0 ~ 1 로 맞춘다
       (조도센서는 초록빛에 더 민감해서 그대로 쓰면 초록 쪽으로 치우친다)
-    색 보정 : 가장 작은 값의 SAT_CUT 만큼을 세 색에서 뺀다 (섞인 흰빛을 줄여 색을 진하게)
+    감마 : 0 ~ 1 값을 COLOR_GAMMA 제곱 (가운데 색이 낮아진다)
+    색 보정 : 가장 작은 색을 (그 값 x SAT_CUT) 만큼 내리고, 내린 만큼 가장 큰 색만 올린다
              세 값이 거의 같으면 (흰색 · 회색) W LED 로 켠다
     255 로 늘리지 않는다 (전체 밝기는 가변저항)
 
@@ -60,7 +61,8 @@ int read_cds() {
 const int SHOW_LEVEL = 255;     // 검출한 색은 최대 255 로 계산하고, 실제 밝기는 가변저항으로 줄인다
 const long EMPTY_SUM = 20;      // 물체 몫 합계가 이보다 작으면 물체 없음 (흰 기준 없을 때)
 const float EMPTY_TOTAL = 0.15; // 0 ~ 1 로 맞춘 값 합계가 이보다 작으면 물체 없음 (흰 기준 있을 때)
-const float SAT_CUT = 0.7;      // 색 보정 : 가장 작은 값의 이만큼을 세 색에서 똑같이 뺀다 (0 = 안 뺌)
+const float SAT_CUT = 0.7;      // 색 보정 : 가장 작은 색에서 (그 값 x SAT_CUT) 을 빼고 가장 큰 색에 더한다 (0 = 안 함)
+const float COLOR_GAMMA = 2.0;  // 색 보정 전에 0 ~ 1 값을 이 제곱으로 (가운데 색이 낮아진다)
 const float GRAY_DIFF = 0.12;   // 가장 큰 값 - 가장 작은 값이 이보다 작으면 흰색 · 회색 -> W LED
 
 void ring_fill(byte r, byte g, byte b, byte w = 0) {
@@ -127,8 +129,24 @@ void show_detected(const long obj[3]) {
   if (hi - lo < GRAY_DIFF) { // 흰색 · 회색 : W 만
     w = (byte)(SHOW_LEVEL * (n[0] + n[1] + n[2]) / 3);
   } else {
+    for (byte c = 0; c < 3; c++) { // 감마
+      n[c] = pow(n[c], COLOR_GAMMA);
+    }
+    lo = min(n[0], min(n[1], n[2]));
+    byte i_lo = 0, i_hi = 0; // 가장 작은 색, 가장 큰 색의 번호
+    for (byte c = 1; c < 3; c++) {
+      if (n[c] < n[i_lo]) {
+        i_lo = c;
+      }
+      if (n[c] > n[i_hi]) {
+        i_hi = c;
+      }
+    }
+    float d = SAT_CUT * lo;
+    n[i_lo] -= d;
+    n[i_hi] = min(n[i_hi] + d, 1.0);
     for (byte c = 0; c < 3; c++) {
-      rgb[c] = (byte)(SHOW_LEVEL * (n[c] - SAT_CUT * lo));
+      rgb[c] = (byte)(SHOW_LEVEL * n[c]);
     }
   }
   show_color(rgb[0], rgb[1], rgb[2], w);
