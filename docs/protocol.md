@@ -207,5 +207,5 @@ PC 제어판도 보내기 전에 같은 규칙 (`pc/protocol.js` 의 `checkCmd`)
 
 ## 7. 시험한 것
 
-- `node pc/test_protocol.js` : 패킷 만들기, DATA 안의 0x02/0x03, 체크섬 · ETX 오류, 시간 초과, 쓰레기 바이트, 최대 길이 · LEN 초과, STATUS · CAL · RESULT 해석, 모터 명령 패킷, 보내기 전 범위 검사 (28개 통과)
+- `node pc/test_protocol.js` : 패킷 만들기, DATA 안의 0x02/0x03, 체크섬 · ETX 오류, 시간 초과, 쓰레기 바이트, 최대 길이 · LEN 초과, STATUS · CAL · RESULT 해석, 모터 명령 패킷, 보내기 전 범위 검사 (29개 통과)
 - PC 제어판 "오류 시험" 버튼으로 ERROR 3 · 4 · 5 · 6 · 7 을 확인한다 (보드 연결 후).

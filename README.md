@@ -61,7 +61,7 @@
 
 | 인터페이스 | 명세 | 시험 |
 |---|---|---|
-| UART 패킷 | [docs/protocol.md](docs/protocol.md), 번호는 [include/protocol.h](include/protocol.h) | [pc/test_protocol.js](pc/test_protocol.js): `node pc/test_protocol.js` → 29개 통과 (2026-12-20 재실행). 명세서 본문에는 28개로 적혀 있습니다 |
+| UART 패킷 | [docs/protocol.md](docs/protocol.md), 번호는 [include/protocol.h](include/protocol.h) | [pc/test_protocol.js](pc/test_protocol.js): `node pc/test_protocol.js` → 29개 통과 (2026-12-20 재실행) |
 | UNO → PC | STATUS (1초마다), RESULT, CAL, EVENT, ACK / ERROR | 제어판 통신 기록 화면 |
 | PC → UNO | 명령 9개 (측정, 보정, 색, 밝기, 모터 수동 조작 등) | 제어판 "오류 시험" 버튼으로 틀린 패킷 → ERROR 확인 |
 | 측정 순서 | 팔 65도 → 조도센서 내림 → 링 끔/R/G/B → 팔 0도 → 조도센서 올림 (약 7초) | 시연 영상 |
@@ -126,7 +126,7 @@
 - 연한 색(흰색이 많이 섞인 색)은 구분하지 못합니다. 측정 밝기(`MEASURE_LEVEL`)를 낮추면 나아질 것으로 보지만 시험하지 않았습니다 (미검증).
 - 주변 조명이 달라질 때의 영향은 재지 않았습니다 (차광 슬리브·원뿔로 줄였다고만 판단).
 - 서보 튐, 팔 떨림, 슬리브 빠짐의 개선은 눈으로만 확인했습니다.
-- 명세서의 시험 개수(28개)와 실제 시험 개수(29개)가 다릅니다.
+- 제출한 결과보고서에는 프로토콜 시험이 28개로 적혀 있습니다. 제출 이후 시험이 1개 늘어 지금은 29개이고, 제출본은 고치지 않았습니다.
 
 ## 9. 재현 방법
 
